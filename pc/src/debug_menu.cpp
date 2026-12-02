@@ -305,7 +305,7 @@ extern "C" void pc_debug_noclip_toggle()
     {
         pc_achievements_casual("noclip");
     }
-    status(s_noclip ? "NOCLIP ON  (MOUSE/R-STICK LOOK, SPACE/A UP, CTRL/B DOWN, SHIFT/L3 FAST)" : "NOCLIP OFF");
+    status(s_noclip ? "NOCLIP ON  (MOUSE/R-STICK LOOK, RT/SPACE UP, LT/CTRL DOWN, SHIFT/L3 FAST)" : "NOCLIP OFF");
 }
 
 // Free orbit camera in normal play (F7 or the menu); noclip always uses it.

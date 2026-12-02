@@ -3,12 +3,15 @@
 // GameCube pad, so it gets the mouse, both sticks at full range and L3.
 //
 //   look:   mouse / right stick (and IJKL, the keyboard C-stick)
-//   move:   WASD / left stick (forward and back follow where the camera looks)
-//   up:     Space / A          down: Ctrl or C / B
-//   fast:   Shift / L3 held
+//   move:   WASD / left stick (forward and back follow where the camera looks,
+//           including pitch: look up and push forward to climb)
+//   up:     Space / Right Trigger (analog)     down: Ctrl or C / Left Trigger
+//   A and B do nothing here (in Black Ops Theater they are Play and HUD,
+//   not vertical). Fast: Shift / L3 held
 //
 // Testing: PC_FREECAMPAD="sec:fwd:strafe:up:yaw:pitch[:fast],..." scripts the
-// input from that time on (each value -1..1; yaw/pitch in look-stick units).
+// input from that time on (each value -1..1; yaw/pitch in look-stick units;
+// up is also how RT/LT are scripted: +1 full RT, -1 full LT, 0.5 half RT).
 #include "pc_platform.h"
 
 #include <SDL.h>
@@ -51,6 +54,17 @@ float axis(SDL_GameController* c, SDL_GameControllerAxis a)
     const float dead = 0.18f;
     if (fabsf(v) < dead) return 0.0f;
     return (v > 0 ? v - dead : v + dead) / (1.0f - dead);
+}
+
+// Triggers are 0..1. A small dead zone, remapped so a half pull is about half speed.
+float trigger(SDL_GameController* c, SDL_GameControllerAxis a)
+{
+    float v = SDL_GameControllerGetAxis(c, a) / 32767.0f;
+    if (v > 1.0f) v = 1.0f;
+    if (v < 0.0f) v = 0.0f;
+    const float dead = 0.05f;
+    if (v < dead) return 0.0f;
+    return (v - dead) / (1.0f - dead);
 }
 
 struct Step
@@ -118,8 +132,9 @@ extern "C" void pc_freecam_input(float dt, float* look, float* move)
         ly -= axis(c, SDL_CONTROLLER_AXIS_LEFTY);
         rx += axis(c, SDL_CONTROLLER_AXIS_RIGHTX);
         ry += axis(c, SDL_CONTROLLER_AXIS_RIGHTY);
-        up += SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_A) ? 1.0f : 0.0f;
-        up -= SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_B) ? 1.0f : 0.0f;
+        // Black Ops Theater-style: RT up, LT down, analog. A/B are unused.
+        up += trigger(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+        up -= trigger(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
         if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_LEFTSTICK)) fast = 1.0f;
     }
     if (const Step* s = scripted())
