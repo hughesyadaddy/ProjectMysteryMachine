@@ -3,6 +3,8 @@
 // Not part of the GameCube build.
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
+#include <stdlib.h>
 #include "xBase.h"
 #include "zGlobals.h"
 #include "zScene.h"
@@ -38,6 +40,7 @@ signed int zEntPlayer_Damage(xBase* src, unsigned int damage);
 void zVarUnlockEndGame();
 void zVarUnlockAllMovies();
 signed int zGameStateGet();
+signed int zGameIsPaused();
 void zEntPlayer_GiveScoobySnack(unsigned int quantity);
 void zEntPlayer_GiveClue(unsigned int quantity);
 unsigned int zVarEntryCB_eVareVarDefeatedMM();
@@ -326,12 +329,135 @@ int pc_dbg_toggle_noclip()
     return sNoclip;
 }
 
+extern "C" int pc_dbg_noclip_on()
+{
+    return sNoclip && globals.sceneCur;
+}
+
+// Free orbit camera (pc/src/freecam.cpp reads the input). Always used while
+// noclip is on; F7 / the debug menu turns it on for normal play too, where the
+// game's camera-relative movement then follows it. xCameraUpdate calls
+// pc_dbg_camera after the game's camera has run, and this replaces the result
+// with a camera orbiting Scooby: mouse / right stick turn it all the way round.
+static int sOrbitCam;
+static int sCamActive;
+static float sCamYaw;
+static float sCamPitch;
+static _xVec3 sNoclipVel;
+static float sNoclipFacing;
+static int sNoclipFacingValid;
+
+int pc_dbg_toggle_orbitcam()
+{
+    sOrbitCam = !sOrbitCam;
+    return sOrbitCam;
+}
+
+extern "C" void pc_freecam_input(float dt, float* look, float* move);
+extern "C" void pc_freecam_mouse(int capture);
+
+extern "C" void pc_dbg_camera(_xMat4x3* m, float dt)
+{
+    int want = (sNoclip || sOrbitCam) && globals.sceneCur && globals.player.ent.frame && zGameStateGet() == 1 &&
+               !zGameIsPaused() && (sNoclip || globals.player.ControlOn);
+    sNoclipVel.x = sNoclipVel.y = sNoclipVel.z = 0.0f;
+    sNoclipFacingValid = 0;
+    if (!want)
+    {
+        sCamActive = 0;
+        return;
+    }
+    if (!sCamActive)
+    {
+        // Start from wherever the game's camera was looking.
+        float ay = m->at.y < -1.0f ? -1.0f : (m->at.y > 1.0f ? 1.0f : m->at.y);
+        sCamYaw = atan2f(m->at.x, m->at.z);
+        sCamPitch = -asinf(ay);
+        sCamActive = 1;
+    }
+    float look[2], move[4];
+    pc_freecam_input(dt, look, move);
+    sCamYaw += look[0];
+    sCamPitch += look[1];
+    const float pi = 3.14159265f;
+    if (sCamYaw > pi) sCamYaw -= 2.0f * pi;
+    if (sCamYaw < -pi) sCamYaw += 2.0f * pi;
+    if (sCamPitch > 1.45f) sCamPitch = 1.45f;
+    // Noclip looks anywhere (the camera goes through floors like everything
+    // else); in normal play it stays above Scooby's feet.
+    float minPitch = sNoclip ? -1.45f : -0.15f;
+    if (sCamPitch < minPitch) sCamPitch = minPitch;
+
+    float sy = sinf(sCamYaw), cy = cosf(sCamYaw), sp = sinf(sCamPitch), cp = cosf(sCamPitch);
+    _xVec3 fwd = {sy * cp, -sp, cy * cp};
+    _xVec3 right = {-cy, 0.0f, sy}; // screen right (RenderWare's camera "right" points the other way)
+
+    if (sNoclip)
+    {
+        float speed = move[3] != 0.0f ? 30.0f : 10.0f;
+        sNoclipVel.x = (fwd.x * move[0] + right.x * move[1]) * speed;
+        sNoclipVel.y = (fwd.y * move[0] + move[2]) * speed;
+        sNoclipVel.z = (fwd.z * move[0] + right.z * move[1]) * speed;
+        float hx = sNoclipVel.x, hz = sNoclipVel.z;
+        if (hx * hx + hz * hz > 0.01f)
+        {
+            sNoclipFacing = atan2f(hx, hz);
+            sNoclipFacingValid = 1;
+        }
+    }
+
+    // Testing: PC_CAMLOG=1 logs the free camera four times a second.
+    static int camLog = getenv("PC_CAMLOG") ? 1 : 0;
+    static float camLogT;
+    if (camLog && (camLogT += dt) >= 0.25f)
+    {
+        camLogT = 0.0f;
+        _xVec3* p = &globals.player.ent.frame->mat.pos;
+        pc_log("[cam] yaw %.2f pitch %.2f vel %.2f %.2f %.2f pos %.2f %.2f %.2f\n", sCamYaw, sCamPitch, sNoclipVel.x,
+               sNoclipVel.y, sNoclipVel.z, p->x, p->y, p->z);
+    }
+
+    const float dist = 4.5f;
+    const float height = 0.9f;
+    _xVec3 target = globals.player.ent.frame->mat.pos;
+    target.y += height;
+    m->at = fwd;
+    m->right.x = fwd.z; // the same frame xMat3x3LookVec builds
+    m->right.y = 0.0f;
+    m->right.z = -fwd.x;
+    float rl = sqrtf(m->right.x * m->right.x + m->right.z * m->right.z);
+    m->right.x /= rl;
+    m->right.z /= rl;
+    m->up.x = fwd.y * m->right.z - fwd.z * m->right.y;
+    m->up.y = fwd.z * m->right.x - fwd.x * m->right.z;
+    m->up.z = fwd.x * m->right.y - fwd.y * m->right.x;
+    m->right.x = m->up.y * fwd.z - m->up.z * fwd.y;
+    m->right.y = m->up.z * fwd.x - m->up.x * fwd.z;
+    m->right.z = m->up.x * fwd.y - m->up.y * fwd.x;
+    m->flags = 0;
+    m->pos.x = target.x - fwd.x * dist;
+    m->pos.y = target.y - fwd.y * dist;
+    m->pos.z = target.z - fwd.z * dist;
+}
+
+// Noclip flight velocity (world units/s) from the camera, for PCNoclipHover in
+// zEntPlayer.cpp; *facing is the heading to turn Scooby to when it returns 2.
+extern "C" int pc_dbg_noclip_velocity(float* v, float* facing)
+{
+    v[0] = sNoclipVel.x;
+    v[1] = sNoclipVel.y;
+    v[2] = sNoclipVel.z;
+    *facing = sNoclipFacing;
+    return sNoclipFacingValid ? 2 : 1;
+}
+
 void pc_dbg_frame()
 {
     if (sNoclip && globals.sceneCur)
     {
         globals.player.cheat_mode = 1;
     }
+    pc_freecam_mouse(sCamActive);
     if (sInfiniteHealth && globals.sceneCur && globals.player.Health > 0 && globals.player.Health < 5)
     {
         globals.player.Health = 5;

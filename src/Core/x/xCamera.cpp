@@ -50,6 +50,9 @@ unsigned int iCameraFrustumPlanes(RwCamera* cam, _xVec4* frustplane);
 void iCameraUpdateFog(RwCamera* cam, long long t);
 void xScrFxUpdate(RwCamera* cam, float dt);
 signed int zGameIsPaused();
+#ifdef PC_PORT
+extern "C" void pc_dbg_camera(_xMat4x3* m, float dt); // free orbit camera, src/Game/zPCDebug.cpp
+#endif
 
 // Interpolation curves (GameCube-only code after xFFX).
 extern "C" float fn_80029458(float t);
@@ -1045,6 +1048,9 @@ void xCameraUpdate(_tagxCamFrame* cam, float seconds)
             xCameraInterpValid(cam, cam->t_cam->trans_type, seconds);
         }
         xCameraRunState(cam, seconds);
+#ifdef PC_PORT
+        pc_dbg_camera(&cam->hi_cam.mat, seconds);
+#endif
         iCameraUpdatePos(cam->lo_cam, &cam->hi_cam.mat);
         gCameraLastFov = cam->hi_cam.fov;
         iCameraSetFOV(cam->lo_cam, cam->hi_cam.fov);

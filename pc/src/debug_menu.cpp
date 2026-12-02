@@ -7,7 +7,7 @@
 // while the menu is open.
 // F3 toggles the scene/position readout, F4 saves the position to coords.txt
 // next to the exe (and the clipboard), F6 teleports back to it. F5 (or both
-// controller sticks clicked in) toggles noclip.
+// controller sticks clicked in) toggles noclip, F7 the free orbit camera.
 #include "pc_platform.h"
 
 #include <stdio.h>
@@ -25,6 +25,7 @@ void pc_dbg_refill();
 void pc_dbg_add_snacks(unsigned int n);
 int pc_dbg_toggle_infinite_health();
 int pc_dbg_toggle_noclip();
+int pc_dbg_toggle_orbitcam();
 void pc_dbg_frame();
 void pc_dbg_event(const char* name, unsigned int event);
 const char* pc_dbg_force_boss_damage();
@@ -40,7 +41,7 @@ void pc_render_set_overlay(const char* text);
 namespace {
 
 enum Page { MAIN, LEVELS };
-enum Item { WARP, UPGRADES, GATES, REFILL, SNACKS, INFHEALTH, NOCLIP, BOSSDMG, EXTRAS, COORDS, CLOSE, ITEM_COUNT };
+enum Item { WARP, UPGRADES, GATES, REFILL, SNACKS, INFHEALTH, NOCLIP, ORBITCAM, BOSSDMG, EXTRAS, COORDS, CLOSE, ITEM_COUNT };
 
 bool s_open;
 Page s_page = MAIN;
@@ -49,6 +50,7 @@ int s_levelCursor = 1; // area row (area 0 is empty)
 int s_sceneSel[32];    // chosen scene per area
 bool s_infHealth;
 bool s_noclip;
+bool s_orbitCam;
 bool s_showCoords; // PC_COORDS=1 starts with the readout on (read on the first frame:
                    // the 3DS sets its environment in main)
 std::string s_status;
@@ -152,6 +154,9 @@ void activate()
     case NOCLIP:
         pc_debug_noclip_toggle();
         break;
+    case ORBITCAM:
+        pc_debug_orbitcam_toggle();
+        break;
     case BOSSDMG:
         status(pc_dbg_force_boss_damage());
         break;
@@ -225,6 +230,7 @@ void build_overlay()
             "WARP TO LEVEL",          "ALL UPGRADES",           "UNLOCK ALL WARP GATES",
             "REFILL HEALTH AND AMMO", "ADD 100 SCOOBY SNACKS",  s_infHealth ? "INFINITE HEALTH: ON" : "INFINITE HEALTH: OFF",
             s_noclip ? "NOCLIP: ON" : "NOCLIP: OFF",
+            s_orbitCam ? "FREE CAMERA: ON" : "FREE CAMERA: OFF",
             "FORCE BOSS DAMAGE",
             "UNLOCK MOVIES, CREDITS", s_showCoords ? "COORDINATES: ON" : "COORDINATES: OFF", "CLOSE",
         };
@@ -299,7 +305,14 @@ extern "C" void pc_debug_noclip_toggle()
     {
         pc_achievements_casual("noclip");
     }
-    status(s_noclip ? "NOCLIP ON  (JUMP: UP, B/X: DOWN)" : "NOCLIP OFF");
+    status(s_noclip ? "NOCLIP ON  (MOUSE/R-STICK LOOK, SPACE/A UP, CTRL/B DOWN, SHIFT/L3 FAST)" : "NOCLIP OFF");
+}
+
+// Free orbit camera in normal play (F7 or the menu); noclip always uses it.
+extern "C" void pc_debug_orbitcam_toggle()
+{
+    s_orbitCam = pc_dbg_toggle_orbitcam() != 0;
+    status(s_orbitCam ? "FREE CAMERA ON  (MOUSE / RIGHT STICK)" : "FREE CAMERA OFF");
 }
 
 extern "C" void pc_debug_coords_toggle()
@@ -406,6 +419,16 @@ extern "C" void pc_debug_menu_frame()
         if (!s_noclip)
         {
             pc_debug_noclip_toggle();
+        }
+    }
+    // Testing: PC_FREECAM=<sec> turns the free orbit camera on at that time.
+    static const char* freecam = getenv("PC_FREECAM");
+    if (freecam && pc_ticks_ms() >= (unsigned int)(atof(freecam) * 1000))
+    {
+        freecam = NULL;
+        if (!s_orbitCam)
+        {
+            pc_debug_orbitcam_toggle();
         }
     }
     static const char* warp = getenv("PC_WARP");

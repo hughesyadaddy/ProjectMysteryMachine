@@ -4013,23 +4013,23 @@ static void zEntPlayer_SnackDecrement(float dt)
 #ifdef PC_PORT
 // Noclip (PC debug, pc/src/debug_menu.cpp): the game's own leftover
 // globals.player.cheat_mode already skips the ground snap, the world-bounds
-// reset and the wall ray below; the PC side turns it on and this holds Scooby
-// in the air. Jump rises, B/X (the buttons cheat_mode frees) sinks.
+// reset and the wall ray below; the PC side turns it on and this flies Scooby
+// CoD-style: the velocity comes from the free camera (src/Game/zPCDebug.cpp),
+// forward following where it looks, and he turns to face the way he flies.
+extern "C" int pc_dbg_noclip_velocity(float* v, float* facing);
 static void PCNoclipHover(_xEnt* ent, const _xVec3* oldpos, float sdt)
 {
-    float v = 0.0f;
-    unsigned int on = globals.pad0 ? globals.pad0->on : 0;
-    if (on & 0x10000)
+    float v[3], facing;
+    int r = pc_dbg_noclip_velocity(v, &facing);
+    ent->frame->mat.pos.x = oldpos->x + v[0] * sdt;
+    ent->frame->mat.pos.y = oldpos->y + v[1] * sdt;
+    ent->frame->mat.pos.z = oldpos->z + v[2] * sdt;
+    ent->frame->vel.x = ent->frame->vel.y = ent->frame->vel.z = 0.0f;
+    ent->frame->oldvel.x = ent->frame->oldvel.y = ent->frame->oldvel.z = 0.0f;
+    if (r == 2)
     {
-        v += 9.0f;
+        ent->frame->rot.angle = facing;
     }
-    if (on & 0xC0000)
-    {
-        v -= 9.0f;
-    }
-    ent->frame->mat.pos.y = oldpos->y + v * sdt;
-    ent->frame->vel.y = 0.0f;
-    ent->frame->oldvel.y = 0.0f;
 }
 #endif
 

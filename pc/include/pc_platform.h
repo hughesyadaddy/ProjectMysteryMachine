@@ -69,6 +69,7 @@ void pc_debug_coords_toggle(void);
 void pc_debug_coords_save(void);
 void pc_debug_coords_return(void);
 void pc_debug_noclip_toggle(void);
+void pc_debug_orbitcam_toggle(void);
 // Environment-driven test hooks (pc/src/debug_hooks.cpp), once per frame.
 void pc_debug_hooks_frame(void);
 

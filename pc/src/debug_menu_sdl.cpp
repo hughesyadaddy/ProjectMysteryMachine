@@ -2,7 +2,8 @@
 // Back button opens it; arrows/Enter/Esc or the D-pad/A/B drive it. F3 shows
 // the coordinates, F4 saves them, F6 returns to the saved spot. The menu is
 // opt-in: the launcher's Controls page writes debug.menu = 1 in scooby.ini.
-// Noclip is always available: F5, or both controller sticks clicked in.
+// Noclip is always available: F5, or both controller sticks clicked in; F7
+// toggles the free orbit camera.
 #include "pc_platform.h"
 
 #include <SDL.h>
@@ -39,6 +40,11 @@ bool pc_debug_menu_event(const SDL_Event& e)
     if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F5)
     {
         pc_debug_noclip_toggle();
+        return true;
+    }
+    if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F7)
+    {
+        pc_debug_orbitcam_toggle();
         return true;
     }
     if (e.type == SDL_CONTROLLERBUTTONDOWN &&

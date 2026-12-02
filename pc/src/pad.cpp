@@ -18,6 +18,7 @@
 
 extern "C" {
 int pc_debug_menu_active();
+int pc_dbg_noclip_on();
 
 struct PADStatus
 {
@@ -282,6 +283,14 @@ unsigned int PADRead(PADStatus* status)
     pc_autopad(&b, &ax, &ay);
     sx = ax;
     sy = ay;
+    if (pc_dbg_noclip_on())
+    {
+        // Noclip flies from pc/src/freecam.cpp; keep Scooby from jumping and
+        // attacking at the same time. Start still pauses.
+        b &= PAD_BUTTON_START;
+        sx = sy = cx = cy = 0;
+        tl = tr = 0;
+    }
     p.button = b;
     p.stickX = (signed char)sx;
     p.stickY = (signed char)sy;
