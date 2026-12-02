@@ -311,8 +311,27 @@ extern "C" void pc_dbg_loaded_game(const char* scene)
 }
 
 // Called once per frame.
+// Noclip: the game's leftover globals.player.cheat_mode (see PCNoclipHover in
+// zEntPlayer.cpp). Player init clears it on every scene load, so it is set
+// again each frame while the toggle is on.
+static int sNoclip;
+
+int pc_dbg_toggle_noclip()
+{
+    sNoclip = !sNoclip;
+    if (!sNoclip)
+    {
+        globals.player.cheat_mode = 0;
+    }
+    return sNoclip;
+}
+
 void pc_dbg_frame()
 {
+    if (sNoclip && globals.sceneCur)
+    {
+        globals.player.cheat_mode = 1;
+    }
     if (sInfiniteHealth && globals.sceneCur && globals.player.Health > 0 && globals.player.Health < 5)
     {
         globals.player.Health = 5;

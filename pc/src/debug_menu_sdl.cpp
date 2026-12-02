@@ -1,7 +1,8 @@
 // PC input for the debug menu (pc/src/debug_menu.cpp): F1 or the controller's
 // Back button opens it; arrows/Enter/Esc or the D-pad/A/B drive it. F3 shows
-// the coordinates, F4 saves them, F5 returns to the saved spot. The menu is
+// the coordinates, F4 saves them, F6 returns to the saved spot. The menu is
 // opt-in: the launcher's Controls page writes debug.menu = 1 in scooby.ini.
+// Noclip is always available: F5, or both controller sticks clicked in.
 #include "pc_platform.h"
 
 #include <SDL.h>
@@ -23,7 +24,7 @@ extern "C" int pc_touch_read(int* x, int* y) { return 0; }
 
 extern "C" const char* pc_debug_key_hint(int which)
 {
-    return which == PC_HINT_MENU ? "F1" : which == PC_HINT_SAVE ? "F4" : "F5";
+    return which == PC_HINT_MENU ? "F1" : which == PC_HINT_SAVE ? "F4" : "F6";
 }
 
 extern "C" void pc_set_clipboard(const char* text)
@@ -34,6 +35,25 @@ extern "C" void pc_set_clipboard(const char* text)
 // Handles one SDL event; returns true if it was consumed.
 bool pc_debug_menu_event(const SDL_Event& e)
 {
+    // Noclip toggle: F5, or L3+R3 (the second stick click while the first is held).
+    if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F5)
+    {
+        pc_debug_noclip_toggle();
+        return true;
+    }
+    if (e.type == SDL_CONTROLLERBUTTONDOWN &&
+        (e.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSTICK || e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK))
+    {
+        SDL_GameController* pad = SDL_GameControllerFromInstanceID(e.cbutton.which);
+        SDL_GameControllerButton other = e.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSTICK
+                                             ? SDL_CONTROLLER_BUTTON_RIGHTSTICK
+                                             : SDL_CONTROLLER_BUTTON_LEFTSTICK;
+        if (pad && SDL_GameControllerGetButton(pad, other))
+        {
+            pc_debug_noclip_toggle();
+            return true;
+        }
+    }
     if (!debug_input_enabled())
     {
         return false;
@@ -48,7 +68,7 @@ bool pc_debug_menu_event(const SDL_Event& e)
             case SDLK_F1: pc_debug_menu_toggle(); return true;
             case SDLK_F3: pc_debug_coords_toggle(); return true;
             case SDLK_F4: pc_debug_coords_save(); return true;
-            case SDLK_F5: pc_debug_coords_return(); return true;
+            case SDLK_F6: pc_debug_coords_return(); return true;
             default: break;
             }
         }

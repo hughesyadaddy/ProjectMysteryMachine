@@ -6,7 +6,8 @@
 // Enter/Space (A) selects, Esc/Backspace (B) goes back. Game input is ignored
 // while the menu is open.
 // F3 toggles the scene/position readout, F4 saves the position to coords.txt
-// next to the exe (and the clipboard), F5 teleports back to it.
+// next to the exe (and the clipboard), F6 teleports back to it. F5 (or both
+// controller sticks clicked in) toggles noclip.
 #include "pc_platform.h"
 
 #include <stdio.h>
@@ -23,6 +24,7 @@ void pc_dbg_unlock_extras();
 void pc_dbg_refill();
 void pc_dbg_add_snacks(unsigned int n);
 int pc_dbg_toggle_infinite_health();
+int pc_dbg_toggle_noclip();
 void pc_dbg_frame();
 void pc_dbg_event(const char* name, unsigned int event);
 const char* pc_dbg_force_boss_damage();
@@ -38,7 +40,7 @@ void pc_render_set_overlay(const char* text);
 namespace {
 
 enum Page { MAIN, LEVELS };
-enum Item { WARP, UPGRADES, GATES, REFILL, SNACKS, INFHEALTH, BOSSDMG, EXTRAS, COORDS, CLOSE, ITEM_COUNT };
+enum Item { WARP, UPGRADES, GATES, REFILL, SNACKS, INFHEALTH, NOCLIP, BOSSDMG, EXTRAS, COORDS, CLOSE, ITEM_COUNT };
 
 bool s_open;
 Page s_page = MAIN;
@@ -46,6 +48,7 @@ int s_cursor;          // main menu row
 int s_levelCursor = 1; // area row (area 0 is empty)
 int s_sceneSel[32];    // chosen scene per area
 bool s_infHealth;
+bool s_noclip;
 bool s_showCoords; // PC_COORDS=1 starts with the readout on (read on the first frame:
                    // the 3DS sets its environment in main)
 std::string s_status;
@@ -146,6 +149,9 @@ void activate()
         s_infHealth = pc_dbg_toggle_infinite_health() != 0;
         status(s_infHealth ? "INFINITE HEALTH ON" : "INFINITE HEALTH OFF");
         break;
+    case NOCLIP:
+        pc_debug_noclip_toggle();
+        break;
     case BOSSDMG:
         status(pc_dbg_force_boss_damage());
         break;
@@ -218,6 +224,7 @@ void build_overlay()
         const char* labels[ITEM_COUNT] = {
             "WARP TO LEVEL",          "ALL UPGRADES",           "UNLOCK ALL WARP GATES",
             "REFILL HEALTH AND AMMO", "ADD 100 SCOOBY SNACKS",  s_infHealth ? "INFINITE HEALTH: ON" : "INFINITE HEALTH: OFF",
+            s_noclip ? "NOCLIP: ON" : "NOCLIP: OFF",
             "FORCE BOSS DAMAGE",
             "UNLOCK MOVIES, CREDITS", s_showCoords ? "COORDINATES: ON" : "COORDINATES: OFF", "CLOSE",
         };
@@ -282,6 +289,17 @@ extern "C" void pc_debug_menu_toggle()
         // leaderboards (pc/docs/achievements.md).
         pc_achievements_casual("debug");
     }
+}
+
+// Noclip (F5 or both sticks clicked in, or the menu): fly through walls.
+extern "C" void pc_debug_noclip_toggle()
+{
+    s_noclip = pc_dbg_toggle_noclip() != 0;
+    if (s_noclip)
+    {
+        pc_achievements_casual("noclip");
+    }
+    status(s_noclip ? "NOCLIP ON  (JUMP: UP, B/X: DOWN)" : "NOCLIP OFF");
 }
 
 extern "C" void pc_debug_coords_toggle()
@@ -379,6 +397,16 @@ extern "C" void pc_debug_menu_frame()
         std::string name = c ? std::string(c + 1, next ? next : c + 1 + strlen(c + 1)) : "";
         pc_dbg_ent_info(name.c_str());
         entinfo = next ? next + 1 : NULL;
+    }
+    // Testing: PC_NOCLIP=<sec> turns noclip on at that time.
+    static const char* noclip = getenv("PC_NOCLIP");
+    if (noclip && pc_ticks_ms() >= (unsigned int)(atof(noclip) * 1000))
+    {
+        noclip = NULL;
+        if (!s_noclip)
+        {
+            pc_debug_noclip_toggle();
+        }
     }
     static const char* warp = getenv("PC_WARP");
     if (warp && pc_ticks_ms() >= (unsigned int)(atof(warp) * 1000))

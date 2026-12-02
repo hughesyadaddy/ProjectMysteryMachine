@@ -4010,6 +4010,29 @@ static void zEntPlayer_SnackDecrement(float dt)
 // Deferred inlining uses the value in effect at the end of the file, so this
 // applies to the whole unit (no other function here reaches it).
 #pragma inline_max_total_size(6400)
+#ifdef PC_PORT
+// Noclip (PC debug, pc/src/debug_menu.cpp): the game's own leftover
+// globals.player.cheat_mode already skips the ground snap, the world-bounds
+// reset and the wall ray below; the PC side turns it on and this holds Scooby
+// in the air. Jump rises, B/X (the buttons cheat_mode frees) sinks.
+static void PCNoclipHover(_xEnt* ent, const _xVec3* oldpos, float sdt)
+{
+    float v = 0.0f;
+    unsigned int on = globals.pad0 ? globals.pad0->on : 0;
+    if (on & 0x10000)
+    {
+        v += 9.0f;
+    }
+    if (on & 0xC0000)
+    {
+        v -= 9.0f;
+    }
+    ent->frame->mat.pos.y = oldpos->y + v * sdt;
+    ent->frame->vel.y = 0.0f;
+    ent->frame->oldvel.y = 0.0f;
+}
+#endif
+
 void zEntPlayer_Update(_xEnt* ent, _xScene* sc, float dt)
 {
     _xCollis* coll;
@@ -4313,6 +4336,12 @@ void zEntPlayer_Update(_xEnt* ent, _xScene* sc, float dt)
         xEntMove(ent, sc, sdt);
         req_motion = ent->frame->dpos;
         xEntDriveUpdate(&globals.player.drv, sc, sdt);
+#ifdef PC_PORT
+        if (globals.player.cheat_mode)
+        {
+            PCNoclipHover(ent, &suboldpos, sdt);
+        }
+#endif
         if (globals.player.MountChimney != NULL && globals.player.MountChimney->eventFunc == Shaggy2Plat_EventCB)
         {
             globals.player.ent.frame->mat.pos.y +=
@@ -4399,6 +4428,19 @@ void zEntPlayer_Update(_xEnt* ent, _xScene* sc, float dt)
                 ent->frame->mat.pos.z = lerpspeed * lastFloorNorm.z + ent->frame->mat.pos.z;
             }
         }
+#ifdef PC_PORT
+        if (globals.player.cheat_mode)
+        {
+            _xVec3 noclipPos = ent->frame->mat.pos;
+            zEntPlayerCollide(ent, sc, sdt);
+            ent->frame->mat.pos = noclipPos;
+            for (signed int ci = 0; ci < 6; ci++)
+            {
+                ent->collis->colls[ci].flags = 0;
+            }
+        }
+        else
+#endif
         zEntPlayerCollide(ent, sc, sdt);
     }
 
@@ -7563,6 +7605,12 @@ signed int zEntPlayerEventCB(xBase* from, xBase* to, unsigned int toEvent, float
         break;
     case 0x5D:
     {
+#ifdef PC_PORT
+        if (globals.player.cheat_mode)
+        {
+            break;
+        }
+#endif
         char* astatename = ((_xEnt*)to)->model->Anim->Single->State->Name;
         if (xStricmp(astatename, "Fall_losechance") != 0 && xStricmp(astatename, "Fall_losedrop") != 0)
         {
