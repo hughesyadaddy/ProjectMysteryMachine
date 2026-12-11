@@ -17,8 +17,36 @@ typedef uint8_t RwUInt8;
 typedef float RwReal;
 typedef int32_t RwBool;
 
-#define RW_ASSERT_LAYOUT(T, f, off) static_assert(offsetof(T, f) == off, #T "." #f)
-#define RW_ASSERT_SIZE(T, sz) static_assert(sizeof(T) == sz, "sizeof " #T)
+// Layout checks pin every struct to two ABIs:
+//   off32/sz32: the game's 32-bit RenderWare layout (PS2/GameCube DWARF), which
+//               the shipping x86 build must match byte for byte;
+//   off64/sz64: the natural layout with 8-byte pointers (Windows x64 LLP64 and
+//               Quest arm64 LP64 agree: no field here is a `long`).
+// On a 64-bit host game code (compiled with its own RenderWare headers) and this
+// layer both use the native widened layout, so the 64-bit values only guard
+// against accidental field changes. On-disc RenderWare data is never read into
+// these structs directly: the stream readers parse fixed-width 32-bit fields
+// (see rw_stream.cpp / rw_world.cpp / rw_geometry.cpp), so the pointer width
+// never reaches the file format.
+#if defined(__SIZEOF_POINTER__)
+#if __SIZEOF_POINTER__ == 8
+#define RW_PTR64 1
+#else
+#define RW_PTR64 0
+#endif
+#elif defined(_WIN64)
+#define RW_PTR64 1
+#else
+#define RW_PTR64 0
+#endif
+#if defined(PC_PTR64) && PC_PTR64 != RW_PTR64
+#error "rwcore.h: RW_PTR64 disagrees with PC_PTR64 (include/types.h)"
+#endif
+#define RW_ABI(v32, v64) (RW_PTR64 ? (v64) : (v32))
+#define RW_ASSERT_LAYOUT(T, f, off32, off64) \
+    static_assert(offsetof(T, f) == RW_ABI(off32, off64), #T "." #f)
+#define RW_ASSERT_SIZE(T, sz32, sz64) static_assert(sizeof(T) == RW_ABI(sz32, sz64), "sizeof " #T)
+static_assert(sizeof(void*) == RW_ABI(4, 8), "RW_PTR64 does not match the pointer size");
 
 extern "C" {
 
@@ -33,6 +61,15 @@ struct RwBBox { RwV3d sup; RwV3d inf; };
 struct RwPlane { RwV3d normal; float distance; };
 struct RwLine { RwV3d start, end; };
 
+// Element types the stream readers fill straight from on-disc payloads
+// (memcpy / field-by-field): fixed size on every ABI.
+RW_ASSERT_SIZE(RwV2d, 8, 8);
+RW_ASSERT_SIZE(RwV3d, 12, 12);
+RW_ASSERT_SIZE(RwRGBA, 4, 4);
+RW_ASSERT_SIZE(RwTexCoords, 8, 8);
+RW_ASSERT_SIZE(RwSphere, 16, 16);
+RW_ASSERT_SIZE(RwBBox, 24, 24);
+
 struct RwLLLink { RwLLLink* next; RwLLLink* prev; };
 struct RwLinkList { RwLLLink link; };
 
@@ -43,7 +80,7 @@ struct RwMatrix
     RwV3d at; RwUInt32 pad2;
     RwV3d pos; RwUInt32 pad3;
 };
-RW_ASSERT_SIZE(RwMatrix, 0x40);
+RW_ASSERT_SIZE(RwMatrix, 0x40, 0x40);
 typedef RwMatrix RwMatrixTag;
 
 enum RwOpCombineType { rwCOMBINEREPLACE = 0, rwCOMBINEPRECONCAT = 1, rwCOMBINEPOSTCONCAT = 2 };
@@ -55,7 +92,7 @@ struct RwObject
     RwUInt8 type, subType, flags, privateFlags;
     void* parent;
 };
-RW_ASSERT_SIZE(RwObject, 8);
+RW_ASSERT_SIZE(RwObject, 8, 0x10);
 
 struct RwObjectHasFrame;
 typedef RwObjectHasFrame* (*RwObjectHasFrameSyncFunction)(RwObjectHasFrame*);
@@ -65,7 +102,7 @@ struct RwObjectHasFrame
     RwLLLink lFrame;
     RwObjectHasFrameSyncFunction sync;
 };
-RW_ASSERT_SIZE(RwObjectHasFrame, 0x14);
+RW_ASSERT_SIZE(RwObjectHasFrame, 0x14, 0x28);
 
 // Object type ids (RwObject.type)
 enum { rwFRAME = 0, rpATOMIC = 1, rpCLUMP = 2, rpLIGHT = 3, rwCAMERA = 4, rwTEXDICTIONARY = 6 };
@@ -82,8 +119,8 @@ struct RwFrame
     RwFrame* next;
     RwFrame* root;
 };
-RW_ASSERT_LAYOUT(RwFrame, ltm, 0x50);
-RW_ASSERT_LAYOUT(RwFrame, root, 0xA0);
+RW_ASSERT_LAYOUT(RwFrame, ltm, 0x50, 0x60);
+RW_ASSERT_LAYOUT(RwFrame, root, 0xA0, 0xC0);
 // RwFrame.object.privateFlags
 enum { rwFRAMEPRIVATEHIERARCHYSYNCLTM = 0x01, rwFRAMEPRIVATEHIERARCHYSYNCOBJ = 0x02,
        rwFRAMEPRIVATESUBTREESYNCLTM = 0x04, rwFRAMEPRIVATESUBTREESYNCOBJ = 0x08,
@@ -101,7 +138,7 @@ struct RwRaster
     RwUInt8* originalPixels;
     RwInt32 originalWidth, originalHeight, originalStride;
 };
-RW_ASSERT_SIZE(RwRaster, 0x34);
+RW_ASSERT_SIZE(RwRaster, 0x34, 0x48);
 enum { rwRASTERTYPENORMAL = 0, rwRASTERTYPEZBUFFER = 1, rwRASTERTYPECAMERA = 2,
        rwRASTERTYPETEXTURE = 4, rwRASTERTYPECAMERATEXTURE = 5, rwRASTERTYPEMASK = 7,
        rwRASTERDONTALLOCATE = 0x80 };
@@ -117,9 +154,9 @@ struct RwTexture
     RwUInt32 filterAddressing; // filter: bits 0-7, address U: 8-11, address V: 12-15 (RW 3.3)
     RwInt32 refCount;
 };
-RW_ASSERT_LAYOUT(RwTexture, filterAddressing, 0x50);
-RW_ASSERT_LAYOUT(RwTexture, refCount, 0x54);
-RW_ASSERT_SIZE(RwTexture, 0x58);
+RW_ASSERT_LAYOUT(RwTexture, filterAddressing, 0x50, 0x60);
+RW_ASSERT_LAYOUT(RwTexture, refCount, 0x54, 0x64);
+RW_ASSERT_SIZE(RwTexture, 0x58, 0x68);
 inline int rwTexFilter(const RwTexture* t) { return t->filterAddressing & 0xFF; }
 inline int rwTexAddrU(const RwTexture* t) { return (t->filterAddressing >> 8) & 0xF; }
 inline int rwTexAddrV(const RwTexture* t) { return (t->filterAddressing >> 12) & 0xF; }
@@ -160,9 +197,9 @@ struct RwCamera
     RwBBox frustumBoundBox;
     RwV3d frustumCorners[8];
 };
-RW_ASSERT_LAYOUT(RwCamera, frameBuffer, 0x60);
-RW_ASSERT_LAYOUT(RwCamera, nearPlane, 0x80);
-RW_ASSERT_LAYOUT(RwCamera, frustumCorners, 0x128);
+RW_ASSERT_LAYOUT(RwCamera, frameBuffer, 0x60, 0x80);
+RW_ASSERT_LAYOUT(RwCamera, nearPlane, 0x80, 0xA8);
+RW_ASSERT_LAYOUT(RwCamera, frustumCorners, 0x128, 0x150);
 enum { rwPERSPECTIVE = 1, rwPARALLEL = 2 };
 enum { rwCAMERACLEARIMAGE = 1, rwCAMERACLEARZ = 2, rwCAMERACLEARSTENCIL = 4 };
 
@@ -177,7 +214,7 @@ struct RwStream
     union { RwStreamMemory memory; RwStreamFile file; RwUInt8 pad[0x14]; } Type;
     RwInt32 rwOwned;
 };
-RW_ASSERT_SIZE(RwStream, 0x24);
+RW_ASSERT_SIZE(RwStream, 0x24, 0x30);
 enum { rwSTREAMNASTREAM = 0, rwSTREAMFILE = 1, rwSTREAMFILENAME = 2, rwSTREAMMEMORY = 3, rwSTREAMCUSTOM = 4 };
 enum { rwSTREAMREAD = 1, rwSTREAMWRITE = 2, rwSTREAMAPPEND = 3 };
 
@@ -209,10 +246,11 @@ struct RpMaterial
     RwSurfaceProperties surfaceProps;
     RwInt16 refCount, pad;
 };
-RW_ASSERT_SIZE(RpMaterial, 0x1C);
+RW_ASSERT_SIZE(RpMaterial, 0x1C, 0x28);
 
 struct RpMaterialList { RpMaterial** materials; RwInt32 numMaterials, space; };
 struct RpTriangle { RwUInt16 vertIndex[3]; RwInt16 matIndex; };
+RW_ASSERT_SIZE(RpTriangle, 8, 8);
 struct RpGeometry;
 struct RpMorphTarget
 {
@@ -221,7 +259,7 @@ struct RpMorphTarget
     RwV3d* verts;
     RwV3d* normals;
 };
-RW_ASSERT_SIZE(RpMorphTarget, 0x1C);
+RW_ASSERT_SIZE(RpMorphTarget, 0x1C, 0x28);
 
 struct RpMeshHeader
 {
@@ -241,7 +279,7 @@ struct RwResEntry
     RwResEntry** ownerRef;
     void (*destroyNotify)(RwResEntry*);
 };
-RW_ASSERT_SIZE(RwResEntry, 0x18);
+RW_ASSERT_SIZE(RwResEntry, 0x18, 0x30);
 
 struct RpGeometry
 {
@@ -259,9 +297,9 @@ struct RpGeometry
     RwResEntry* repEntry;
     RpMorphTarget* morphTarget;
 };
-RW_ASSERT_LAYOUT(RpGeometry, matList, 0x20);
-RW_ASSERT_LAYOUT(RpGeometry, texCoords, 0x34);
-RW_ASSERT_LAYOUT(RpGeometry, morphTarget, 0x68);
+RW_ASSERT_LAYOUT(RpGeometry, matList, 0x20, 0x28);
+RW_ASSERT_LAYOUT(RpGeometry, texCoords, 0x34, 0x48);
+RW_ASSERT_LAYOUT(RpGeometry, morphTarget, 0x68, 0xA8);
 enum { rpGEOMETRYTRISTRIP = 0x01, rpGEOMETRYPOSITIONS = 0x02, rpGEOMETRYTEXTURED = 0x04,
        rpGEOMETRYPRELIT = 0x08, rpGEOMETRYNORMALS = 0x10, rpGEOMETRYLIGHT = 0x20,
        rpGEOMETRYMODULATEMATERIALCOLOR = 0x40, rpGEOMETRYTEXTURED2 = 0x80,
@@ -292,9 +330,9 @@ struct RpAtomic
     RwLinkList llWorldSectorsInAtomic;
     RxPipeline* pipeline;
 };
-RW_ASSERT_LAYOUT(RpAtomic, geometry, 0x18);
-RW_ASSERT_LAYOUT(RpAtomic, renderCallBack, 0x48);
-RW_ASSERT_SIZE(RpAtomic, 0x70);
+RW_ASSERT_LAYOUT(RpAtomic, geometry, 0x18, 0x30);
+RW_ASSERT_LAYOUT(RpAtomic, renderCallBack, 0x48, 0x70);
+RW_ASSERT_SIZE(RpAtomic, 0x70, 0xA8);
 enum { rpATOMICCOLLISIONTEST = 1, rpATOMICRENDER = 4 };
 
 struct RpClump
@@ -305,7 +343,7 @@ struct RpClump
     RpClump* (*callback)(RpClump*, void*);
     RwUInt16 renderFrame, pad;
 };
-RW_ASSERT_SIZE(RpClump, 0x20);
+RW_ASSERT_SIZE(RpClump, 0x20, 0x40);
 
 struct RpLight
 {
@@ -317,7 +355,7 @@ struct RpLight
     RwLLLink inWorld;
     RwUInt16 lightFrame, pad;
 };
-RW_ASSERT_SIZE(RpLight, 0x40);
+RW_ASSERT_SIZE(RpLight, 0x40, 0x68);
 enum { rpLIGHTDIRECTIONAL = 1, rpLIGHTAMBIENT = 2, rpLIGHTPOINT = 0x80, rpLIGHTSPOT = 0x81, rpLIGHTSPOTSOFT = 0x82 };
 enum { rpLIGHTLIGHTATOMICS = 1, rpLIGHTLIGHTWORLD = 2 };
 
@@ -325,6 +363,8 @@ enum { rpLIGHTLIGHTATOMICS = 1, rpLIGHTLIGHTWORLD = 2 };
 // ---------------------------------------------------------------- worlds
 struct RpPolygon { RwUInt16 matIndex; RwUInt16 vertIndex[3]; };
 struct RpVertexNormal { int8_t x, y, z; RwUInt8 pad; };
+RW_ASSERT_SIZE(RpPolygon, 8, 8);
+RW_ASSERT_SIZE(RpVertexNormal, 4, 4);
 struct RpSector { RwInt32 type; };
 struct RpPlaneSector
 {
@@ -353,9 +393,9 @@ struct RpWorldSector
     RxPipeline* pipeline;
     RwUInt16 matListWindowBase, numVertices, numPolygons, pad;
 };
-RW_ASSERT_LAYOUT(RpWorldSector, preLitLum, 0x30);
-RW_ASSERT_LAYOUT(RpWorldSector, mesh, 0x84);
-RW_ASSERT_SIZE(RpWorldSector, 0x94);
+RW_ASSERT_LAYOUT(RpWorldSector, preLitLum, 0x30, 0x60);
+RW_ASSERT_LAYOUT(RpWorldSector, mesh, 0x84, 0xD8);
+RW_ASSERT_SIZE(RpWorldSector, 0x94, 0xF0);
 enum { rpWORLDSECTOR_TYPE = -1 }; // RpSector.type of an atomic (leaf) sector
 // RpWorld.renderOrder: which way RpWorldRender walks the BSP tree.
 enum { rpWORLDRENDERFRONT2BACK = 1, rpWORLDRENDERBACK2FRONT = 2 };
@@ -379,8 +419,8 @@ struct RpWorld
     RpWorldSector* (*renderCallBack)(RpWorldSector*);
     RxPipeline* pipeline;
 };
-RW_ASSERT_LAYOUT(RpWorld, worldOrigin, 0x44);
-RW_ASSERT_SIZE(RpWorld, 0x7C);
+RW_ASSERT_LAYOUT(RpWorld, worldOrigin, 0x44, 0x70);
+RW_ASSERT_SIZE(RpWorld, 0x7C, 0xB0);
 
 // ---------------------------------------------------------------- plugins
 struct RpHAnimNodeInfo { RwInt32 nodeID, nodeIndex, flags; RwFrame* pFrame; };
@@ -407,8 +447,8 @@ struct RpHAnimHierarchy
     RpHAnimHierarchy* parentHierarchy;
     RwInt32 offsetInParent, rootParentOffset;
 };
-RW_ASSERT_LAYOUT(RpHAnimHierarchy, pMatrixArray, 0x28);
-RW_ASSERT_SIZE(RpHAnimHierarchy, 0x5C);
+RW_ASSERT_LAYOUT(RpHAnimHierarchy, pMatrixArray, 0x28, 0x48);
+RW_ASSERT_SIZE(RpHAnimHierarchy, 0x5C, 0xA0);
 
 struct RpUserDataArray { char* name; RwInt32 format; RwInt32 numElements; void* data; };
 enum { rpNAUSERDATAFORMAT = 0, rpINTUSERDATA = 1, rpREALUSERDATA = 2, rpSTRINGUSERDATA = 3 };
@@ -445,7 +485,7 @@ struct RwIm2DVertex
     float u, v;
     float recipZ;
 };
-RW_ASSERT_SIZE(RwIm2DVertex, 0x1C);
+RW_ASSERT_SIZE(RwIm2DVertex, 0x1C, 0x1C);
 struct RwIm3DVertex
 {
     RwV3d objVertex;
@@ -453,7 +493,7 @@ struct RwIm3DVertex
     RwRGBA color;
     float u, v;
 };
-RW_ASSERT_SIZE(RwIm3DVertex, 0x24);
+RW_ASSERT_SIZE(RwIm3DVertex, 0x24, 0x24);
 enum { rwPRIMTYPENAPRIMTYPE = 0, rwPRIMTYPELINELIST = 1, rwPRIMTYPEPOLYLINE = 2, rwPRIMTYPETRILIST = 3,
        rwPRIMTYPETRISTRIP = 4, rwPRIMTYPETRIFAN = 5, rwPRIMTYPEPOINTLIST = 6 };
 
@@ -487,7 +527,7 @@ struct RwFileFunctions
     RwInt32 (*rwfflush)(void*);
     RwInt32 (*rwftell)(void*);
 };
-RW_ASSERT_SIZE(RwFileFunctions, 0x2C);
+RW_ASSERT_SIZE(RwFileFunctions, 0x2C, 0x58);
 
 struct RwStringFunctions
 {
@@ -508,7 +548,7 @@ struct RwStringFunctions
     char* (*vecStrtok)(char*, const char*);
     void* vecSscanf;
 };
-RW_ASSERT_SIZE(RwStringFunctions, 0x40);
+RW_ASSERT_SIZE(RwStringFunctions, 0x40, 0x80);
 
 struct RwMemoryFunctions
 {
@@ -536,11 +576,11 @@ struct RwGlobals
     RwInt32 engineStatus;
     RwUInt32 resArenaInitSize;
 };
-RW_ASSERT_LAYOUT(RwGlobals, dirtyFrameList, 0xBC);
-RW_ASSERT_LAYOUT(RwGlobals, fileFuncs, 0xC4);
-RW_ASSERT_LAYOUT(RwGlobals, stringFuncs, 0xF0);
-RW_ASSERT_LAYOUT(RwGlobals, memoryAlloc, 0x140);
-RW_ASSERT_LAYOUT(RwGlobals, memoryFree, 0x144);
+RW_ASSERT_LAYOUT(RwGlobals, dirtyFrameList, 0xBC, 0x138);
+RW_ASSERT_LAYOUT(RwGlobals, fileFuncs, 0xC4, 0x148);
+RW_ASSERT_LAYOUT(RwGlobals, stringFuncs, 0xF0, 0x1A0);
+RW_ASSERT_LAYOUT(RwGlobals, memoryAlloc, 0x140, 0x240);
+RW_ASSERT_LAYOUT(RwGlobals, memoryFree, 0x144, 0x248);
 
 struct RwModuleInfo { RwInt32 globalsOffset; RwInt32 numInstances; };
 
