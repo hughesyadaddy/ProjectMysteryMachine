@@ -20,8 +20,12 @@ plugins {
 //                    folder holding questvr's qvr_android.h, e.g.
 //                    H:/questvr-work/android [SCOOBY_QVR_ANDROID].
 //   scooby.questvr   questvr Android install prefix (include/, lib/<abi>/
-//                    libquestvr.so) [SCOOBY_QUESTVR_ANDROID]. Without it the
-//                    APK runs flat; platform_android binds questvr weakly.
+//                    libquestvr.so), e.g. H:/questvr-work/dist/questvr-0.2.11
+//                    [SCOOBY_QUESTVR_ANDROID]. 0.2.11+ also has qvr_android.h
+//                    there, so scooby.qvrAndroid can be left out. Without it
+//                    the APK runs flat; platform_android binds questvr weakly.
+//   scooby.stubs     arm64 stubs_gen.S from pc/tools/genstubs.py run on a
+//                    configured build dir [SCOOBY_STUBS] (game target).
 //   scooby.target    game (default): the whole game. shell: libscooby.so from
 //                    only the Android shell's own files (platform_android,
 //                    main, audio_sdl, fmv, rw_engine, gc_lowmem, fpcheck),
@@ -65,6 +69,7 @@ def ffmpegDefault = new File(depsDir, 'ffmpeg')
 def ffmpeg = prop('scooby.ffmpeg', 'SCOOBY_FFMPEG_ANDROID', ffmpegDefault.isDirectory() ? ffmpegDefault.path : '')
 def qvrAndroid = prop('scooby.qvrAndroid', 'SCOOBY_QVR_ANDROID', '')
 def questvr = prop('scooby.questvr', 'SCOOBY_QUESTVR_ANDROID', '')
+def stubs = prop('scooby.stubs', 'SCOOBY_STUBS', '')
 def target = prop('scooby.target', 'SCOOBY_TARGET', 'game')
 if (!(target in ['game', 'shell'])) {
     throw new GradleException("scooby.target must be game or shell, not '${target}'")
@@ -95,6 +100,7 @@ android {
                         "-DSCOOBY_FFMPEG_DIR=${slash(ffmpeg)}",
                         "-DSCOOBY_QVR_ANDROID_DIR=${slash(qvrAndroid)}",
                         "-DSCOOBY_QUESTVR_DIR=${slash(questvr)}",
+                        "-DSCOOBY_STUBS=${slash(stubs)}",
                         "-DSCOOBY_TARGET=${target}"
                 targets 'scooby'
             }

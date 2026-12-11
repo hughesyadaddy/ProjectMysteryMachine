@@ -1,5 +1,6 @@
 // questvr backend (Quest VR Core's OpenXR library, plain C ABI). Runs on the
-// game's own GL context (SDL's HDC/HGLRC). Tests select questvr's mock
+// game's own GL context (SDL's HDC/HGLRC on Windows; on Android the EGL ES 3.2
+// context, handed over with qvr_create_gles and qvr_android.h). Tests select questvr's mock
 // runtime for their process only with XR_RUNTIME_JSON; the game itself never
 // sets it and never touches the registry. No runtime: vrx_init fails and the
 // game plays flat.
@@ -11,6 +12,14 @@
 #include <questvr/questvr.h>
 #ifdef _WIN32
 #include <windows.h>
+#endif
+#ifdef __ANDROID__
+#include "platform_android.h"
+#include <unistd.h>
+#ifndef PC_HAVE_QVR_ANDROID
+#error "Android questvr build needs qvr_android.h (PC_HAVE_QVR_ANDROID)"
+#endif
+#include <questvr/qvr_android.h>
 #endif
 #include <math.h>
 #include <stdio.h>
@@ -55,6 +64,29 @@ int q_init(const VrxInitInfo* info)
         pc_log("[vrx] questvr: no current GL context");
         return 0;
     }
+#elif defined(__ANDROID__)
+    // qvr_android_init_ex ran in pc_android_init (JavaVM + Activity from SDL).
+    if (!pc_android_qvr_ready())
+    {
+        pc_log("[vrx] questvr: Android backend not initialised (qvr_android_init_ex)");
+        return 0;
+    }
+    // The renderer's context is SDL's EGL ES 3.2 one, current on this thread.
+    if (!pc_android_egl_make_current() && !pc_android_egl_adopt_current())
+    {
+        pc_log("[vrx] questvr: no current EGL context");
+        return 0;
+    }
+    qvr_gles_binding gb;
+    qvr_gles_binding_init(&gb);
+    // Two GL_TEXTURE_2D swapchains (PER_EYE): the renderer draws each eye like on PC
+    // through qvr_acquire_eye/qvr_release_eye, so no multiview array swapchain.
+    gb.flags = 0;
+    if (!pc_android_fill_gles_binding(&gb))
+    {
+        pc_log("[vrx] questvr: no EGL display/config/context for qvr_gles_binding");
+        return 0;
+    }
 #endif
     qvr_create_info ci;
     qvr_create_info_init(&ci);
@@ -64,6 +96,8 @@ int q_init(const VrxInitInfo* info)
     ci.graphics = QVR_GFX_OPENGL;
     ci.gl_hdc = dc;
     ci.gl_hglrc = rc;
+#elif defined(__ANDROID__)
+    ci.graphics = QVR_GFX_OPENGLES;
 #endif
     ci.resolution_scale = info && info->eyeScale > 0 ? info->eyeScale : 1.0f;
     ci.telemetry_csv_path = info ? info->csvPath : NULL;
@@ -80,7 +114,11 @@ int q_init(const VrxInitInfo* info)
     // The game renders its own MSAA eye buffers and resolves into plain swapchain images:
     // no multisampled eye targets whatever vr.ini [video] msaa says (questvr 0.2.2).
     ci.flags |= QVR_FLAG_NO_MSAA;
+#ifdef __ANDROID__
+    qvr_result r = qvr_create_gles(&ci, &gb, &s_ctx);
+#else
     qvr_result r = qvr_create(&ci, &s_ctx);
+#endif
     if (r != QVR_OK)
     {
         pc_log("[vrx] questvr %s: no VR (%s: %s)", qvr_get_version_string(), qvr_result_string(r), qvr_last_error(NULL));
@@ -121,6 +159,8 @@ void q_shutdown(void)
         }
 #ifdef _WIN32
         Sleep(1);
+#else
+        usleep(1000);
 #endif
     }
     qvr_flush_telemetry(s_ctx);

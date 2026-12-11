@@ -284,7 +284,7 @@ const char* pc_dbg_force_boss_damage()
 // Logs an entity's visibility and model state (debugging invisible objects).
 void pc_dbg_ent_info(const char* name)
 {
-    _xEnt* e = (_xEnt*)zSceneFindObject(xStrHash(name));
+    _xEnt* e = (_xEnt*)zSceneFindObject(xStrHash((char*)name));
     if (!e)
     {
         pc_log("[ent] %s not found", name);

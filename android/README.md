@@ -27,17 +27,23 @@ cd android
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_ffmpeg.ps1 `
     -Prefix N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch/ffmpeg-android `
     -Work   N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch/ffmpeg-work
-# 2. The APK (SDL2 2.32.10 is downloaded into android/build-deps on first run).
+# 2. arm64 stubs (once per change in what the game still lacks): configure and
+#    build libscooby.so once with the NDK's CMake (see app/src/main/cpp/
+#    CMakeLists.txt, same -DSCOOBY_* values), then
+#      python pc/tools/genstubs.py <that build dir>
+#    and pass the stubs_gen.S it writes as scooby.stubs.
+# 3. The APK (SDL2 2.32.10 is downloaded into android/build-deps on first run).
 # PowerShell splits unquoted -Pa.b=c at the dot: quote every -P argument.
 .\gradlew.bat assembleDebug `
     "-Pscooby.ffmpeg=N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch/ffmpeg-android" `
-    "-Pscooby.qvrAndroid=H:/questvr-work/android"
+    "-Pscooby.questvr=H:/questvr-work/dist/questvr-0.2.11" `
+    "-Pscooby.stubs=<build dir>/stubs_gen.S"
 # Shell-only check (shard s6 files only; works before S1-S5 land):
 .\gradlew.bat assembleDebug "-Pscooby.target=shell"
 ```
 
 Gradle properties (`app/build.gradle` documents each): `scooby.sdl`,
-`scooby.ffmpeg`, `scooby.qvrAndroid`, `scooby.questvr`, `scooby.target`
+`scooby.ffmpeg`, `scooby.qvrAndroid`, `scooby.questvr`, `scooby.stubs`, `scooby.target`
 (`game`/`shell`), `scooby.abis`, `scooby.cmake`.
 
 ## Install and game data (adb push storage)
@@ -79,5 +85,10 @@ external path), `qvr_android_get_paths` (vr.ini / telemetry) and
 functions are weak, so an APK without `libquestvr.so` runs flat.
 `pc_android_egl_create()` makes the EGL ES 3.2 context (RGBA8, D24S8) and
 `pc_android_fill_gles_binding()` fills `qvr_gles_binding` for
-`qvr_create_gles`; the Android `q_init` in `vr_xr_qvr.cpp` is Quest VR Core's
-(s7) to write.
+`qvr_create_gles`. The Android `q_init` in `vr_xr_qvr.cpp` adopts SDL's
+current EGL ES 3.2 context, fills the binding (PER_EYE: two GL_TEXTURE_2D
+swapchains, drawn through `qvr_acquire_eye` like on PC) and calls
+`qvr_create_gles` (questvr 0.2.11+, whose prefix also carries
+`qvr_android.h`, so `scooby.questvr` alone is enough). With libquestvr.so
+linked the APK starts in VR (`PC_VR_DEFAULT`); `--flat` or `[vr] enabled = 0`
+still turn it off.

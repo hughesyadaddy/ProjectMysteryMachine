@@ -34,10 +34,22 @@ def cache(key):
     return None
 
 
+def android_ndk():
+    """The NDK of an Android build: from the cache, else from the NDK's
+    toolchain file (a -DCMAKE_TOOLCHAIN_FILE configure caches only that)."""
+    ndk = cache('CMAKE_ANDROID_NDK') or cache('ANDROID_NDK')
+    if not ndk:
+        tf = (cache('CMAKE_TOOLCHAIN_FILE') or '').replace('\\', '/')
+        tail = '/build/cmake/android.toolchain.cmake'
+        if tf.endswith(tail):
+            ndk = tf[:-len(tail)]
+    return ndk
+
+
 def find_tool(name):
     exe = name + ('.exe' if os.name == 'nt' else '')
     # An Android (NDK) build: the NDK's LLVM tools, never the host's.
-    ndk = cache('CMAKE_ANDROID_NDK') or cache('ANDROID_NDK')
+    ndk = android_ndk()
     if ndk:
         for host in ('windows-x86_64', 'linux-x86_64', 'darwin-x86_64'):
             for cand in ('llvm-' + name, 'llvm-cxxfilt' if name == 'c++filt' else None):
@@ -160,20 +172,50 @@ for name in libs:
 # Android/Linux (ELF): the NDK sysroot's C library, libc++ and the system
 # libraries the app links. Shared objects export their dynamic symbols.
 sysroot = cache('CMAKE_SYSROOT') or ''
+if not PE and not sysroot and android_ndk():
+    sysroot = str(next(iter(sorted((Path(android_ndk()) / 'toolchains' / 'llvm' / 'prebuilt').glob('*/sysroot'))), ''))
 if not PE and sysroot:
     api = cache('ANDROID_PLATFORM_LEVEL') or cache('CMAKE_SYSTEM_VERSION') or ''
+    if not api:
+        api = (cache('ANDROID_PLATFORM') or '').replace('android-', '')
     triple = {'aarch64': 'aarch64-linux-android', 'x86_64': 'x86_64-linux-android'}.get(ARCH, '')
     dirs = [Path(sysroot) / 'usr' / 'lib' / triple / api, Path(sysroot) / 'usr' / 'lib' / triple]
     for d in dirs:
         for name in ('libc.so', 'libm.so', 'libdl.so', 'liblog.so', 'libandroid.so', 'libEGL.so',
                      'libGLESv3.so', 'libGLESv2.so', 'libOpenSLES.so', 'libaaudio.so', 'libc++_static.a',
-                     'libc++abi.a', 'libc.a', 'libm.a'):
+                     'libc++abi.a', 'libc++_shared.so', 'libc.a', 'libm.a'):
             if (d / name).exists():
                 flags = ['-D'] if name.endswith('.so') else []
                 for l in nm('-g', '--defined-only', *flags, str(d / name)).splitlines():
                     parts = l.split()
                     if len(parts) == 3:
-                        defined.add(parts[2])
+                        defined.add(parts[2].split('@')[0])  # nm -D: name@@VERSION
+    # What the Android link adds (android/app/src/main/cpp/CMakeLists.txt):
+    # SDL2 built as libSDL2.so in this tree, the static FFmpeg under
+    # SCOOBY_FFMPEG_DIR/<abi>, and questvr's libquestvr.so + libopenxr_loader.so.
+    abi = cache('ANDROID_ABI') or ''
+    extra = list(BUILD.glob('SDL2/libSDL2*.so'))
+    ff = cache('SCOOBY_FFMPEG_DIR')
+    if ff and abi:
+        extra += sorted((Path(ff) / abi / 'lib').glob('lib*.a'))
+    # The compiler runtime clang links on its own: crtbegin_so.o (atexit,
+    # __dso_handle), libunwind and the compiler-rt builtins (outline atomics).
+    extra += [Path(sysroot) / 'usr' / 'lib' / triple / api / 'crtbegin_so.o']
+    ndk = android_ndk()
+    if ndk:
+        clang_arch = {'aarch64': 'aarch64', 'x86_64': 'x86_64'}.get(ARCH, '')
+        for rt in sorted((Path(ndk) / 'toolchains' / 'llvm' / 'prebuilt').glob('*/lib/clang/*/lib/linux/' + clang_arch)):
+            extra += sorted(rt.glob('libunwind.a')) + sorted(rt.parent.glob('libclang_rt.builtins-%s-android.a' % clang_arch))
+    qd = cache('SCOOBY_QUESTVR_DIR')
+    if qd and abi:
+        extra += [Path(qd) / 'lib' / abi / n for n in ('libquestvr.so', 'libopenxr_loader.so')]
+    for library in extra:
+        if library.exists():
+            flags = ['-D'] if library.suffix == '.so' else []
+            for l in nm('-g', '--defined-only', *flags, str(library)).splitlines():
+                parts = l.split()
+                if len(parts) == 3:
+                    defined.add(parts[2].split('@')[0])  # nm -D: name@@VERSION
 
 need = sorted(s for s in undefined if s not in defined and not s.startswith('__imp_'))
 

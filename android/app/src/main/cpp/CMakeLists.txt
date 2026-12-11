@@ -33,6 +33,11 @@ set(SCOOBY_QVR_ANDROID_DIR "" CACHE PATH "folder with questvr's qvr_android.h")
 set(SCOOBY_QUESTVR_INCLUDE "" CACHE PATH "folder with questvr.h (default: found from the two above)")
 set(SCOOBY_QUESTVR_DIR "" CACHE PATH "questvr Android prefix: include/, lib/<abi>/libquestvr.so")
 set(SCOOBY_STUBS "" CACHE FILEPATH "arm64 stubs_gen.S from pc/tools/genstubs.py (game target)")
+# questvr 0.2.11+ ships qvr_android.h with its other headers: an install prefix
+# alone (SCOOBY_QUESTVR_DIR) is enough.
+if(NOT SCOOBY_QVR_ANDROID_DIR AND SCOOBY_QUESTVR_DIR AND EXISTS "${SCOOBY_QUESTVR_DIR}/include/questvr/qvr_android.h")
+    set(SCOOBY_QVR_ANDROID_DIR "${SCOOBY_QUESTVR_DIR}/include/questvr")
+endif()
 
 # Paths in the binary relative to the checkout, like the PC build.
 add_compile_options(-ffile-prefix-map=${ROOT}=.)
@@ -55,7 +60,7 @@ if(SCOOBY_QVR_ANDROID_DIR AND EXISTS "${SCOOBY_QVR_ANDROID_DIR}/qvr_android.h")
     set(_qinc "${SCOOBY_QUESTVR_INCLUDE}")
     if(NOT _qinc)
         foreach(c "${SCOOBY_QUESTVR_DIR}/include/questvr" "${SCOOBY_QVR_ANDROID_DIR}"
-                  "${SCOOBY_QVR_ANDROID_DIR}/../include/questvr" "${SCOOBY_QVR_ANDROID_DIR}/../dist/questvr-0.2.9/include/questvr")
+                  "${SCOOBY_QVR_ANDROID_DIR}/../include/questvr" "${SCOOBY_QVR_ANDROID_DIR}/../dist/questvr-0.2.11/include/questvr")
             if(NOT _qinc AND EXISTS "${c}/questvr.h")
                 set(_qinc "${c}")
             endif()
@@ -75,8 +80,13 @@ if(SCOOBY_QUESTVR_DIR AND EXISTS "${SCOOBY_QUESTVR_DIR}/lib/${ANDROID_ABI}/libqu
     set_target_properties(questvr PROPERTIES IMPORTED_LOCATION "${SCOOBY_QUESTVR_DIR}/lib/${ANDROID_ABI}/libquestvr.so")
     list(APPEND QVR_LIBS questvr)
     list(APPEND QVR_INCS "${SCOOBY_QUESTVR_DIR}/include")
-    # vr_xr_qvr.cpp's backend; its GLES path is Quest VR Core's (s7).
-    list(APPEND QVR_DEFS PC_HAVE_QUESTVR=1)
+    # vr_xr_qvr.cpp's backend: qvr_create_gles on the EGL ES 3.2 context
+    # (qvr_android.h). An immersive Quest app has no flat screen, so VR is on
+    # by default ([vr] enabled = 0 or --flat still turn it off).
+    if(NOT SCOOBY_QVR_ANDROID_DIR OR NOT EXISTS "${SCOOBY_QVR_ANDROID_DIR}/qvr_android.h")
+        message(FATAL_ERROR "libquestvr.so given but no qvr_android.h: set SCOOBY_QVR_ANDROID_DIR")
+    endif()
+    list(APPEND QVR_DEFS PC_HAVE_QUESTVR=1 PC_VR_DEFAULT=1)
     if(EXISTS "${SCOOBY_QUESTVR_DIR}/lib/${ANDROID_ABI}/libopenxr_loader.so")
         add_library(openxr_loader SHARED IMPORTED)
         set_target_properties(openxr_loader PROPERTIES IMPORTED_LOCATION "${SCOOBY_QUESTVR_DIR}/lib/${ANDROID_ABI}/libopenxr_loader.so")
