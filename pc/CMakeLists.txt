@@ -37,6 +37,10 @@ endif()
 set(PC_LARGE_ADDRESS "")
 if(CMAKE_SIZEOF_VOID_P EQUAL 4)
     set(PC_LARGE_ADDRESS -Wl,--large-address-aware)
+elseif(WIN32)
+    # 64-bit ASLR over the whole 47-bit space: the C library's heap, thread stacks and every other
+    # allocation land above 4 GB, so a pointer truncated to 32 bits fails at once instead of by luck.
+    set(PC_LARGE_ADDRESS -Wl,--high-entropy-va)
 endif()
 
 file(GLOB GAME_SOURCES

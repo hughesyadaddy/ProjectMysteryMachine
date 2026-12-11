@@ -42,8 +42,8 @@ void iMemInit()
         exit(-5);
     }
 
-    // On 64-bit hosts the OS heap is the low-4GB heap (pc/src/os_heap.cpp), so
-    // the arena's addresses also survive the game's 32-bit round trips.
+    // 64-bit hosts: the arena is a normal 64-bit allocation (pc/src/os_heap.cpp; PC_HEAP=high
+    // puts it above 4 GB on purpose, to find any pointer still squeezed through 32 bits).
     UPtr addr = (UPtr)OSAllocFromHeap(__OSCurrHeap, 0x641000);
     mem_base_alloc = addr;
     mem_top_alloc = addr + 0x641000;
@@ -64,8 +64,8 @@ void iMemInit()
 void iMemExit()
 {
 #ifdef PC_PORT
-    // The arena came from OSAllocFromHeap; on 64-bit hosts that is the low
-    // heap, which free() must not see. OSFreeToHeap takes either kind.
+    // The arena came from OSAllocFromHeap, which may be the TLSF heap (PC_HEAP=low/high) that
+    // free() must not see. OSFreeToHeap takes either kind.
     OSFreeToHeap(__OSCurrHeap, (void*)gMemInfo.DRAM.addr);
 #else
     free((void*)gMemInfo.DRAM.addr);

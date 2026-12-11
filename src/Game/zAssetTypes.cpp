@@ -351,8 +351,8 @@ static xAnimEffectCallback effectFuncList[2] = { dummyEffectCB, soundEffectCB };
 // Functions are in reverse DOL order (-inline deferred emits last to first).
 
 #ifdef PC_PORT
-// Widened asset copies (64-bit hosts) come from the heap below 4 GB, since the
-// game keeps asset pointers in 32-bit fields. iLowHeapFree takes either kind.
+// Widened asset copies (64-bit hosts) come from the PC_HEAP=low/high test heap when one is
+// selected; otherwise from malloc (the default). iLowHeapFree takes either kind.
 static void* zAssetWidenAlloc(unsigned long long size)
 {
     return iLowHeapMalloc(size);

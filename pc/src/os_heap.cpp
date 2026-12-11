@@ -5,9 +5,15 @@
 // the OS heap. The game keeps those pointers in 32-bit places, so:
 //   32-bit hosts: plain malloc/free, as the port always did (blocks can be
 //                 released either way; some game code frees them with free()).
-//   64-bit hosts: the low heap below -- one block reserved below 4 GB and run
-//                 as a TLSF heap -- so a pointer that goes through a 32-bit
-//                 field comes back intact. OSFreeToHeap takes either kind.
+//   64-bit hosts: native 64-bit addressing by default (plain malloc/free; the
+//                 game's pointer fields are 8 bytes wide, and the few 32-bit
+//                 keys are not addresses). PC_HEAP picks another policy:
+//                   PC_HEAP=high  one TLSF block reserved ABOVE 4 GB: the
+//                                 deterministic way to prove that nothing
+//                                 truncates a pointer to 32 bits.
+//                   PC_HEAP=low   one TLSF block reserved below 4 GB (the old
+//                                 safety net, for bisecting a truncation bug).
+//                 OSFreeToHeap takes any kind.
 //
 // iHostReserveLow and the TLSF heap are ported from tssm-ports
 // (https://github.com/aidp2/tssm-ports, CC0 1.0): src/SB/Core/pc/iHostWin32.cpp,
@@ -103,6 +109,60 @@ extern "C" void iHostRelease(void* p, unsigned int size)
     VirtualFree(p, 0, MEM_RELEASE); // MEM_RELEASE frees the whole reservation
 #else
     munmap(p, size);
+#endif
+}
+
+// PC_HEAP: 0 native (malloc), 1 low (below 4 GB), 2 high (above 4 GB). 32-bit hosts: always 0.
+static int HeapPolicy()
+{
+    static int policy = -1;
+    if (policy < 0)
+    {
+        policy = 0;
+        const char* e = getenv("PC_HEAP");
+        if (sizeof(void*) > 4 && e != NULL)
+        {
+            if (strcmp(e, "low") == 0)
+                policy = 1;
+            else if (strcmp(e, "high") == 0)
+                policy = 2;
+        }
+    }
+    return policy;
+}
+
+// A block at an address of 4 GB or more (bases 8 GB and up, 2 GB apart), else wherever the OS
+// puts it and the caller checks. This is the test arena for PC_HEAP=high.
+static void* iHostReserveHigh(unsigned int size)
+{
+    for (U64H base = 0x200000000ULL; base < 0x7F0000000000ULL; base += 0x80000000ULL)
+    {
+#ifdef _WIN32
+        void* p = VirtualAlloc((LPVOID)(UPtrH)base, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (p != NULL)
+        {
+            return p;
+        }
+#else
+        int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+#ifdef MAP_FIXED_NOREPLACE
+        flags |= MAP_FIXED_NOREPLACE;
+#endif
+        void* p = mmap((void*)(UPtrH)base, size, PROT_READ | PROT_WRITE, flags, -1, 0);
+        if (p != MAP_FAILED)
+        {
+            if ((U64H)(UPtrH)p >= 0x100000000ULL)
+            {
+                return p;
+            }
+            munmap(p, size);
+        }
+#endif
+    }
+#ifdef _WIN32
+    return VirtualAlloc(NULL, size, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
+#else
+    return NULL;
 #endif
 }
 
@@ -389,14 +449,24 @@ bool InitLocked()
     }
 
     sReserved = mb << 20;
-    sBase = (unsigned char*)iHostReserveLow(sReserved);
+    const bool wantHigh = HeapPolicy() == 2;
+    sBase = (unsigned char*)(wantHigh ? iHostReserveHigh(sReserved) : iHostReserveLow(sReserved));
     if (sBase == NULL)
     {
-        fprintf(stderr, "os_heap: could not reserve %u MB for the low heap\n", mb);
+        fprintf(stderr, "os_heap: could not reserve %u MB for the %s heap\n", mb, wantHigh ? "high" : "low");
         fflush(stderr);
         return false;
     }
-    if (!iLowHeapIsLow(sBase, sReserved))
+    if (wantHigh && (U64H)(UPtrH)sBase < 0x100000000ULL)
+    {
+        fprintf(stderr, "os_heap: PC_HEAP=high got %p, below 4 GB; the C library's heap is used instead\n",
+                (void*)sBase);
+        fflush(stderr);
+        iHostRelease(sBase, sReserved);
+        sBase = NULL;
+        return false;
+    }
+    if (!wantHigh && !iLowHeapIsLow(sBase, sReserved))
     {
         fprintf(stderr,
                 "os_heap: the low heap landed at %p, above 4 GB; game pointers kept in 32 bits "
@@ -428,7 +498,7 @@ bool InitLocked()
     sReady = true;
     Release(first);
 
-    fprintf(stderr, "os_heap: low heap: %u MB at %p\n", mb, (void*)sHeapStart);
+    fprintf(stderr, "os_heap: %s heap: %u MB at %p\n", wantHigh ? "high" : "low", mb, (void*)sHeapStart);
     fflush(stderr);
     return true;
 }
@@ -436,7 +506,7 @@ bool InitLocked()
 
 extern "C" int iLowHeapWanted(void)
 {
-    return sizeof(void*) > 4;
+    return sizeof(void*) > 4 && HeapPolicy() != 0;
 }
 
 extern "C" int iLowHeapInit(void)

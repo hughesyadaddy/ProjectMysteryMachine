@@ -1,7 +1,10 @@
 #ifndef ILOWHEAP_H
 #define ILOWHEAP_H
 
-// PC-only: the heap below 4 GB (pc/src/os_heap.cpp).
+// PC-only: the optional placed heap (pc/src/os_heap.cpp). NOT the default any more: 64-bit hosts
+// use native 64-bit addresses. PC_HEAP=high reserves this heap above 4 GB (the proof that no
+// pointer is truncated); PC_HEAP=low reserves it below 4 GB (a bisecting aid). The text below
+// describes the low mode, which was the original 64-bit safety net.
 //
 // The GameCube game keeps heap pointers in 32-bit places: xMem block headers,
 // asset fields relocated in place, packed IDs, ARAM/DVD request words. On a
