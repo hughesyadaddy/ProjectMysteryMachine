@@ -4,6 +4,10 @@
 #include "zScene.h"
 #include "xAnim.h"
 #include "xstransvc.h"
+#ifdef PC_PORT
+#include "iAssetHooks.h"
+#include "iLowHeap.h"
+#endif
 
 extern "C" {
 int sprintf(char* s, const char* format, ...);
@@ -346,8 +350,26 @@ static xAnimEffectCallback effectFuncList[2] = { dummyEffectCB, soundEffectCB };
 
 // Functions are in reverse DOL order (-inline deferred emits last to first).
 
+#ifdef PC_PORT
+// Widened asset copies (64-bit hosts) come from the heap below 4 GB, since the
+// game keeps asset pointers in 32-bit fields. iLowHeapFree takes either kind.
+static void* zAssetWidenAlloc(unsigned long long size)
+{
+    return iLowHeapMalloc(size);
+}
+#endif
+
 void zAssetStartup()
 {
+#ifdef PC_PORT
+    // 64-bit hosts: wrap the asset types with pointer fields so the game's own
+    // handlers see widened copies (identity on 32-bit; pc/src/iAssetHooks.cpp).
+    if (iLowHeapWanted())
+    {
+        iAssetWidenSetAllocator(zAssetWidenAlloc, iLowHeapFree);
+    }
+    iAssetHooksInstall(assetTypeHandlers);
+#endif
     xSTStartup(assetTypeHandlers);
 }
 

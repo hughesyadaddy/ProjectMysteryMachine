@@ -10,20 +10,20 @@
 
 extern "C" {
 
-// ARQ words are unsigned long to match the game's ARQRequest and iSnd.cpp (s1).
-// They hold main-RAM pointers: full width on x86 and LP64 (Quest arm64);
-// on LLP64 (Windows x64, compile check only) they truncate until s1 moves the
-// ARQ ABI to UPtr on both sides.
+// ARQ words are pointer sized (UPtr), the same ABI as the game's ARQRequest in
+// src/Core/gc/iSnd.cpp: owner and the main-RAM side of a transfer are host
+// pointers. Same layout as GameCube on 32-bit hosts.
+typedef uintptr_t UPtr;
 struct ARQRequest
 {
     ARQRequest* next;
-    unsigned long owner;
-    unsigned long type; // 0: main RAM -> ARAM, 1: ARAM -> main RAM
-    unsigned long priority;
-    unsigned long source;
-    unsigned long dest;
-    unsigned long length;
-    void (*callback)(unsigned long);
+    UPtr owner;
+    UPtr type; // 0: main RAM -> ARAM, 1: ARAM -> main RAM
+    UPtr priority;
+    UPtr source;
+    UPtr dest;
+    UPtr length;
+    void (*callback)(UPtr);
 };
 
 static const unsigned long ARAM_SIZE = 16 * 1024 * 1024;
@@ -33,7 +33,7 @@ static unsigned long* s_stack;
 static unsigned long s_stackMax, s_stackCount;
 static unsigned long s_top;
 
-static unsigned char* aram(unsigned long addr) { return s_aram + addr; }
+static unsigned char* aram(UPtr addr) { return s_aram + addr; }
 
 unsigned long ARInit(unsigned long* stack, unsigned long count)
 {
@@ -83,9 +83,8 @@ void ARQInit() {}
 
 // The transfer happens immediately; completion is signalled as an interrupt,
 // so it can't run while the game has interrupts disabled (as on hardware).
-void ARQPostRequest(ARQRequest* task, unsigned long owner, unsigned long type, unsigned long priority,
-                    unsigned long source, unsigned long dest, unsigned long length,
-                    void (*callback)(unsigned long))
+void ARQPostRequest(ARQRequest* task, UPtr owner, UPtr type, UPtr priority, UPtr source, UPtr dest,
+                    UPtr length, void (*callback)(UPtr))
 {
     task->next = NULL;
     task->owner = owner;
@@ -98,15 +97,15 @@ void ARQPostRequest(ARQRequest* task, unsigned long owner, unsigned long type, u
 
     if (type == 0)
     {
-        memcpy(aram(dest), (void*)(uintptr_t)source, length);
+        memcpy(aram(dest), (void*)source, length);
     }
     else
     {
-        memcpy((void*)(uintptr_t)dest, aram(source), length);
+        memcpy((void*)dest, aram(source), length);
     }
     if (callback)
     {
-        pc_irq_post([task, callback]() { callback((unsigned long)(uintptr_t)task); });
+        pc_irq_post([task, callback]() { callback((UPtr)task); });
     }
 }
 
