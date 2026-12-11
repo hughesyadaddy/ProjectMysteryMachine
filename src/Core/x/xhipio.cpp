@@ -1,4 +1,7 @@
-extern "C" void* memset(void* dst, int c, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memset(void* dst, int c, size_t n);
 
 enum en_READ_ASYNC_STATUS
 {

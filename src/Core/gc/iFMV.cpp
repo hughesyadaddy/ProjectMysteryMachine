@@ -111,7 +111,10 @@ void Close_RAD_3D_image(HRAD3DIMAGE image);
 HRAD3DIMAGE Open_RAD_3D_image(void* window, unsigned int width, unsigned int height,
                               unsigned int rad3d_surface_format);
 signed int OSReport(const char* fmt, ...);
-signed int strncmp(const char* a, const char* b, unsigned long n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+signed int strncmp(const char* a, const char* b, size_t n);
 unsigned long ARAlloc(unsigned long length);
 unsigned long ARFree(unsigned long* length);
 HBINK BinkOpen(const char* name, unsigned int flags);

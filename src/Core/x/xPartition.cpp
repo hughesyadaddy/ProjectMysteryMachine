@@ -1,9 +1,13 @@
+#include "xUPtr.h"
 #include "xBound.h"
 #include "xMemMgr.h"
 #include "iEnv.h"
 #include "rwtypes.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memset(void* dst, int c, size_t n);
 
 class _xEnv
 {
@@ -90,7 +94,7 @@ static inline signed int PartitionGetIdx(_tagPartition* part, _xVec3* pos)
                                 (signed int)((pos->z - part->min.z) / part->space_dim.z));
 }
 
-static inline void xPartitionSpaceMove(_tagPartSpace* src, _tagPartSpace* dest, unsigned int data)
+static inline void xPartitionSpaceMove(_tagPartSpace* src, _tagPartSpace* dest, UPtr data)
 {
     _tagPartLink* dest_tail = &dest->head;
     while (dest_tail->next)
@@ -100,7 +104,7 @@ static inline void xPartitionSpaceMove(_tagPartSpace* src, _tagPartSpace* dest, 
 
     _tagPartLink* cur = &src->head;
     _tagPartLink* prev = cur;
-    while ((unsigned int)cur->data != data)
+    while ((UPtr)cur->data != data)
     {
         prev = cur;
         cur = cur->next;
@@ -226,7 +230,7 @@ signed int xPartitionUpdate(_tagPartition* part, void* data, signed int old_idx,
 
     _tagPartSpace* src = old_idx == -1 ? &part->global : xPartitionGetSpace(part, old_idx);
     _tagPartSpace* dest = new_idx == -1 ? &part->global : xPartitionGetSpace(part, new_idx);
-    xPartitionSpaceMove(src, dest, (unsigned int)data);
+    xPartitionSpaceMove(src, dest, (UPtr)data);
     return new_idx;
 }
 

@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xShadow.h"
 #include "xEnt.h"
 #include "xCollide.h"
@@ -144,7 +145,10 @@ public:
 };
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memcpy(void* dst, const void* src, size_t n);
 signed int RwRenderStateSet(signed int state, void* value);
 signed int RwRenderStateGet(signed int state, void* value);
 RwCamera* RwCameraCreate();
@@ -278,7 +282,7 @@ static inline void ShadowCameraUpdate(RwCamera* shadowCamera, void* model)
     RwRenderStateSet(8, (void*)1);
     RwRenderStateSet(10, (void*)5);
     RwRenderStateSet(11, (void*)6);
-    RwRenderStateSet(14, (void*)fogstate);
+    RwRenderStateSet(14, (void*)(UPtr)fogstate);
 }
 
 static inline void xShadowCameraUpdate(void* model, _xVec3* center, float radius)

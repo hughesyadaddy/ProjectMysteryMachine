@@ -22,7 +22,10 @@
 class RwCamera;
 
 extern "C" {
-void* memset(void* dst, int c, unsigned long n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memset(void* dst, int c, size_t n);
 int sprintf(char* s, const char* format, ...);
 }
 

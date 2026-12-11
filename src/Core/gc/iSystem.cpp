@@ -4,6 +4,7 @@
 // referenced here by label.
 
 #include "iSnd.h"
+#include "xUPtr.h"
 
 class RwResEntry
 {
@@ -341,8 +342,11 @@ public:
 };
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned long n);
-void* memset(void* dst, int c, unsigned long n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memcpy(void* dst, const void* src, size_t n);
+void* memset(void* dst, int c, size_t n);
 char* strcpy(char* dst, const char* src);
 char* strcat(char* dst, const char* src);
 unsigned long strlen(const char* s);
@@ -393,7 +397,7 @@ void xDebugExit();
 #endif
 signed int fn_80015EAC(const char* fmt, ...);
 void OSReport(const char* fmt, ...);
-void* malloc(unsigned int size);
+void* malloc(size_t size);
 void free(void* ptr);
 void fn_800162D0(char* elf, signed int profile);
 void fn_800162D4();
@@ -421,8 +425,8 @@ extern RwModuleInfo lbl_8025E98C;    // file system module info
 void xDebugExit();
 #endif
 
-extern unsigned int mem_top_alloc;
-extern unsigned int mem_base_alloc;
+extern UPtr mem_top_alloc;
+extern UPtr mem_base_alloc;
 extern int the_heap;
 extern unsigned int gActiveHeap;
 void* xMemAlloc(unsigned int heapID, unsigned int size);
@@ -712,7 +716,7 @@ extern "C" void fn_80015EA0(signed int addr, signed int size)
 }
 
 #ifndef PC_PORT // on PC the C library's malloc/free are used everywhere
-extern "C" void* malloc(unsigned int size)
+extern "C" void* malloc(size_t size)
 {
     return OSAllocFromHeap(the_heap, size);
 }
@@ -739,7 +743,7 @@ extern "C" void fn_80015DE8(void* ptr)
 
     if (ptr)
     {
-        if ((unsigned int)ptr < mem_top_alloc)
+        if ((UPtr)ptr < mem_top_alloc)
         {
             fn_80015F50();
         }
@@ -750,7 +754,7 @@ extern "C" void fn_80015DE8(void* ptr)
         }
         else
         {
-            fn_80015EA0((signed int)ptr, mark);
+            fn_80015EA0((signed int)(SPtr)ptr, mark); // debug record only
         }
     }
 }
@@ -801,7 +805,7 @@ static void* _rwDolphinHeapRealloc(void* mem, unsigned int newSize)
     // Blocks from the xMem heap can't be resized.
     if (oldSize && ((unsigned int*)mem)[-7] == RWMEM_XMEM)
     {
-        fn_80015EA0((signed int)mem, oldSize);
+        fn_80015EA0((signed int)(SPtr)mem, oldSize); // debug record only
         return NULL;
     }
     dst = _rwDolphinHeapAlloc(newSize);
@@ -973,7 +977,7 @@ static unsigned int dlFread(void* addr, unsigned int size, unsigned int count, v
 
     if (rest >= DLFILE_BUF_SIZE)
     {
-        if (!((unsigned int)addr & 0x1F) && !(rest & 0x1F))
+        if (!((UPtr)addr & 0x1F) && !(rest & 0x1F))
         {
             // Aligned: read straight into the destination.
             signed int got = DVDReadPrio(&fp->info, addr, rest, fp->pos, 2);

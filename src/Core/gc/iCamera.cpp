@@ -1,9 +1,13 @@
+#include "xUPtr.h"
 #include "iCamera.h"
 #include "iTime.h"
 #include "zGlobals.h"
 #include "rwtypes.h"
 
-extern "C" void* memcpy(void* dst, const void* src, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memcpy(void* dst, const void* src, size_t n);
 
 #ifdef PC_PORT
 extern "C" float pc_setting_float(const char* key, float def);
@@ -335,8 +339,8 @@ void iCameraUpdateFog(RwCamera* cam, iTime t)
     }
 
     RwRenderStateSet(14, (void*)1);
-    RwRenderStateSet(16, (void*)fp->type);
-    RwRenderStateSet(15, (void*)RWRGBALONG(fp->fogcolor.red, fp->fogcolor.green,
+    RwRenderStateSet(16, (void*)(UPtr)fp->type);
+    RwRenderStateSet(15, (void*)(UPtr)RWRGBALONG(fp->fogcolor.red, fp->fogcolor.green,
                                             fp->fogcolor.blue, fp->fogcolor.alpha));
 #ifdef PC_PORT
     float density = fp->density / pc_draw_distance();

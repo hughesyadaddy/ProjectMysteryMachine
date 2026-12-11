@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xMath3.h"
 #include "rwtypes.h"
 
@@ -55,7 +56,10 @@ xMorphSeqFile* xMorphSeqSetup(void* data, void* (*FindAssetCB)(unsigned int, cha
     xMorphSeqFile* header;
     float* timelist;
     xMorphFrame* framelist;
-    unsigned int* assetlist;
+    // Asset IDs on disc, replaced in place by asset pointers: pointer-sized
+    // slots in the native layout (the 64-bit asset widening layer, s3, widens
+    // them, and framelist's Model/Targets, before this runs).
+    UPtr* assetlist;
     char* namelist;
     void* assetPtr;
     unsigned int skipsize;
@@ -63,7 +67,7 @@ xMorphSeqFile* xMorphSeqSetup(void* data, void* (*FindAssetCB)(unsigned int, cha
     header = (xMorphSeqFile*)data;
     timelist = (float*)(header + 1);
     framelist = (xMorphFrame*)(timelist + header->TimeCount);
-    assetlist = (unsigned int*)(framelist + header->TimeCount);
+    assetlist = (UPtr*)(framelist + header->TimeCount);
     namelist = (char*)(assetlist + header->ModelCount * 2);
 
     if (header->Flags & 0x80000000)
@@ -81,8 +85,8 @@ xMorphSeqFile* xMorphSeqSetup(void* data, void* (*FindAssetCB)(unsigned int, cha
     {
         if (assetlist[i])
         {
-            assetPtr = FindAssetCB(assetlist[i], namelist);
-            assetlist[i] = (unsigned int)assetPtr;
+            assetPtr = FindAssetCB((unsigned int)assetlist[i], namelist);
+            assetlist[i] = (UPtr)assetPtr;
         }
         if (namelist)
         {
@@ -102,12 +106,12 @@ xMorphSeqFile* xMorphSeqSetup(void* data, void* (*FindAssetCB)(unsigned int, cha
 
     for (i = 0; i < (signed int)header->TimeCount; i++)
     {
-        model = (RpAtomic*)assetlist[(unsigned int)framelist[i].Model * 2];
-        mphtgt = (xMorphTargetFile*)assetlist[(unsigned int)framelist[i].Model * 2 + 1];
+        model = (RpAtomic*)assetlist[PTR_TO_U32(framelist[i].Model) * 2];
+        mphtgt = (xMorphTargetFile*)assetlist[PTR_TO_U32(framelist[i].Model) * 2 + 1];
         framelist[i].Model = model;
         for (j = 0; j < 4; j++)
         {
-            if ((unsigned int)framelist[i].Targets[j] + 0x10000 == 0xFFFF)
+            if (PTR_TO_U32(framelist[i].Targets[j]) + 0x10000 == 0xFFFF)
             {
                 framelist[i].Targets[j] = 0;
             }
@@ -126,7 +130,7 @@ xMorphSeqFile* xMorphSeqSetup(void* data, void* (*FindAssetCB)(unsigned int, cha
                 }
                 framelist[i].Targets[j] =
                     (signed short*)((unsigned char*)(mphtgt + 1) +
-                                    skipsize * (unsigned int)framelist[i].Targets[j] * 2);
+                                    skipsize * PTR_TO_U32(framelist[i].Targets[j]) * 2);
             }
         }
     }

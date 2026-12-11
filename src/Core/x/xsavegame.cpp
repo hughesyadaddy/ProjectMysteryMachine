@@ -2,10 +2,13 @@
 #include "xMemMgr.h"
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned int n);
-void* memset(void* dst, int c, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memcpy(void* dst, const void* src, size_t n);
+void* memset(void* dst, int c, size_t n);
 char* strcpy(char* dst, const char* src);
-char* strncpy(char* dst, const char* src, unsigned int n);
+char* strncpy(char* dst, const char* src, size_t n);
 unsigned int strlen(const char* s);
 int sprintf(char* s, const char* format, ...);
 }

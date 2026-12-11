@@ -1,9 +1,12 @@
 #include "xMemMgr.h"
 
 extern "C" {
-void* malloc(unsigned int size);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* malloc(size_t size);
 void free(void* ptr);
-void* memset(void* dst, int c, unsigned int n);
+void* memset(void* dst, int c, size_t n);
 }
 
 void iMemInit();
@@ -16,11 +19,11 @@ unsigned int gActiveHeap;
 static void (*sMemBaseNotifyFunc)();
 
 #pragma auto_inline on
-static void xMemInitHeap(xMemHeap_tag* heap, unsigned int base, unsigned int size,
+static void xMemInitHeap(xMemHeap_tag* heap, UPtr base, unsigned int size,
                          unsigned int flags)
 {
-    unsigned int old_base = base;
-    unsigned int align = 1 << ((flags >> 9) & 0x1F);
+    UPtr old_base = base;
+    UPtr align = (UPtr)1 << ((flags >> 9) & 0x1F);
     if (flags & 0x100)
     {
         base = base & -align;
@@ -82,13 +85,13 @@ static unsigned int xMemGetBlockInfo(xMemHeap_tag* heap, unsigned int size, xMem
     }
     else
     {
-        info->header = (xMemBlock_tag*)(sp->curr + hdr);
+        info->header = (xMemBlock_tag*)(sp->curr + (SPtr)hdr);
     }
 
-    info->pre = sp->curr + pre;
-    info->block = sp->curr + block;
-    info->post = sp->curr + post;
-    info->curr = sp->curr + dir * total;
+    info->pre = sp->curr + (SPtr)pre;
+    info->block = sp->curr + (SPtr)block;
+    info->post = sp->curr + (SPtr)post;
+    info->curr = sp->curr + (SPtr)dir * (SPtr)total;
     info->waste = total - (hdrsize + size);
     info->total = total;
 
@@ -110,15 +113,15 @@ static void xMemPoolAddElements(xMemPool* pool, void* buffer, unsigned int count
     curr = buffer;
     for (i = 0; i < (signed int)count - 1; i++)
     {
-        *(void**)((unsigned int)curr + next) = (void*)((unsigned int)curr + size);
+        *(void**)((UPtr)curr + next) = (void*)((UPtr)curr + size);
         if (initCB != 0)
         {
             initCB(pool, curr);
         }
-        curr = (void*)((unsigned int)curr + size);
+        curr = (void*)((UPtr)curr + size);
     }
 
-    *(void**)((unsigned int)curr + next) = pool->FreeList;
+    *(void**)((UPtr)curr + next) = pool->FreeList;
     if (initCB != 0)
     {
         initCB(pool, curr);
@@ -182,7 +185,7 @@ void* xMemGrowAlloc(unsigned int heapID, unsigned int size)
     if (heap->flags & 0x100)
     {
         memptr = (void*)(hdr->addr - size);
-        hdr->addr = (unsigned int)memptr;
+        hdr->addr = (UPtr)memptr;
         sp->curr -= align;
     }
     else
@@ -324,10 +327,10 @@ void* xMemPoolAlloc(xMemPool* pool)
         retval = pool->FreeList;
     }
 
-    pool->FreeList = *(void**)((unsigned int)retval + next);
+    pool->FreeList = *(void**)((UPtr)retval + next);
     if (flags & 1)
     {
-        *(void**)((unsigned int)retval + next) = pool->UsedList;
+        *(void**)((UPtr)retval + next) = pool->UsedList;
         pool->UsedList = retval;
     }
 
@@ -355,16 +358,16 @@ void xMemPoolFree(xMemPool* pool, void* data)
 
         while (curr != 0 && curr != data)
         {
-            prev = (void**)((unsigned int)curr + next);
+            prev = (void**)((UPtr)curr + next);
             curr = *prev;
         }
 
         if (curr != 0)
         {
-            *prev = *(void**)((unsigned int)curr + next);
+            *prev = *(void**)((UPtr)curr + next);
         }
     }
 
-    *(void**)((unsigned int)data + next) = freeList;
+    *(void**)((UPtr)data + next) = freeList;
     pool->FreeList = data;
 }

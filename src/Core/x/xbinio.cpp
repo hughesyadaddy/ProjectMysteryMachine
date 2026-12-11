@@ -1,8 +1,11 @@
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
-void* memcpy(void* dst, const void* src, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memset(void* dst, int c, size_t n);
+void* memcpy(void* dst, const void* src, size_t n);
 int strcmp(const char* a, const char* b);
-char* strncpy(char* dst, const char* src, unsigned int n);
+char* strncpy(char* dst, const char* src, size_t n);
 }
 
 enum en_FIOERRCODES

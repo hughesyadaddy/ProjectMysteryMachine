@@ -1,4 +1,5 @@
 #include "iSnd.h"
+#include "xUPtr.h"
 #include "xSnd.h"
 #include "xEnt.h"
 #include "xstransvc.h"
@@ -45,14 +46,17 @@ public:
 class ARQRequest
 {
 public:
+    // ARQ words are pointer sized (UPtr): owner and the main-RAM side of a
+    // transfer are host pointers. Same layout as GameCube on 32-bit hosts;
+    // pc/src/aram.cpp must declare the same ABI.
     ARQRequest* next;        // 0x0
-    unsigned long owner;     // 0x4
-    unsigned long type;      // 0x8
-    unsigned long priority;  // 0xC
-    unsigned long source;    // 0x10
-    unsigned long dest;      // 0x14
-    unsigned long length;    // 0x18
-    void (*callback)(unsigned long); // 0x1C
+    UPtr owner;              // 0x4
+    UPtr type;               // 0x8
+    UPtr priority;           // 0xC
+    UPtr source;             // 0x10
+    UPtr dest;               // 0x14
+    UPtr length;             // 0x18
+    void (*callback)(UPtr);  // 0x1C
 };
 
 class DVDCommandBlock
@@ -96,8 +100,11 @@ public:
 };
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned long n);
-void* malloc(unsigned long size);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memcpy(void* dst, const void* src, size_t n);
+void* malloc(size_t size);
 void free(void* p);
 void exit(signed int status);
 signed int OSDisableInterrupts();
@@ -111,9 +118,8 @@ void ARInit(unsigned long* stack, unsigned long count);
 unsigned long ARAlloc(unsigned long length);
 unsigned long ARFree(unsigned long* length);
 void ARQInit();
-void ARQPostRequest(ARQRequest* task, unsigned long owner, unsigned long type,
-                    unsigned long priority, unsigned long source, unsigned long dest,
-                    unsigned long length, void (*callback)(unsigned long));
+void ARQPostRequest(ARQRequest* task, UPtr owner, UPtr type, UPtr priority, UPtr source,
+                    UPtr dest, UPtr length, void (*callback)(UPtr));
 void ARQRemoveRequest(ARQRequest* task);
 void ARQFlushQueue();
 void AXInit();
@@ -248,7 +254,7 @@ public:
     unsigned int read;      // 0x90
     unsigned int x94;       // 0x94
     DVDFileInfo fileInfo;   // 0x98
-    unsigned int source_a;  // 0xD4
+    UPtr source_a;          // 0xD4 (a main-RAM address: pointer sized)
     unsigned int dest_a;    // 0xD8
     unsigned int dest_b;    // 0xDC
     ARQRequest request;     // 0xE0
@@ -273,9 +279,9 @@ static unsigned int houston_we_have_a_problem;
 static signed int lookupFromScene;
 
 static void dv_callback(void* userdata);
-static void arq_callback(unsigned long);
+static void arq_callback(UPtr);
 static void dvdcb(long result, DVDFileInfo* info);
-static void arqcb(unsigned long pointerToARQRequest);
+static void arqcb(UPtr pointerToARQRequest);
 static void fcb();
 static void sndloadcb(signed int);
 void iSndUpdateStreams(float dt);
@@ -293,7 +299,7 @@ static inline void iSndUpdateVoicePos(xSndVoiceInfo* vp)
         }
         else
         {
-            _xEnt* ent = (_xEnt*)(vp->parentID & ~3);
+            _xEnt* ent = U32_TO_PTR(_xEnt*, vp->parentID & ~3);
             if (ent->baseFlags & 1)
             {
                 vp->pos = ((_xMat4x3*)ent->model->Mat)->pos;
@@ -395,7 +401,7 @@ static void dv_callback(void* userdata)
     }
 }
 
-static void arq_callback(unsigned long)
+static void arq_callback(UPtr)
 {
     SoundFlags = 0;
 }
@@ -430,12 +436,12 @@ static void dvdcb(long result, DVDFileInfo* info)
         }
         if (dest != 0)
         {
-            ARQPostRequest(&s->request, (unsigned long)s, 0, 1, s->source_a, dest, 12000, arqcb);
+            ARQPostRequest(&s->request, (UPtr)s, 0, 1, s->source_a, dest, 12000, arqcb);
         }
     }
 }
 
-static void arqcb(unsigned long pointerToARQRequest)
+static void arqcb(UPtr pointerToARQRequest)
 {
     iSndStream* s = (iSndStream*)((ARQRequest*)pointerToARQRequest)->owner;
     unsigned int left = s->size - s->read;
@@ -623,13 +629,13 @@ static void fcb()
             if (bit12 && (flags & 0x4000) && !(flags & 0x400) && !(flags & 0x2000))
             {
                 streams[i].vinf.flags |= 0x400;
-                ARQPostRequest(&streams[i].request, (unsigned long)&streams[i], 0, 1, streams[i].source_a, streams[i].dest_b, length,
+                ARQPostRequest(&streams[i].request, (UPtr)&streams[i], 0, 1, streams[i].source_a, streams[i].dest_b, length,
                                arqcb);
             }
             else if ((flags & 0x2000) && (flags & 0x8000) && !(flags & 0x200) && !bit12)
             {
                 streams[i].vinf.flags |= 0x200;
-                ARQPostRequest(&streams[i].request, (unsigned long)&streams[i], 0, 1, streams[i].source_a, streams[i].dest_a, length,
+                ARQPostRequest(&streams[i].request, (UPtr)&streams[i], 0, 1, streams[i].source_a, streams[i].dest_a, length,
                                arqcb);
             }
         }
@@ -710,7 +716,7 @@ void iSndInit()
     }
 
     ua_stream_buffer = malloc(0x11A40);
-    stream_buffer = (void*)(((unsigned int)ua_stream_buffer + 0x1F) & ~0x1F);
+    stream_buffer = PTR_ALIGN_UP(void*, ua_stream_buffer, 0x20);
     buf = (unsigned int*)stream_buffer;
     for (i = 0; i < 15000; i++)
     {
@@ -725,8 +731,8 @@ void iSndInit()
 
     SoundFlags |= 1;
     enabled = OSDisableInterrupts();
-    DCInvalidateRange((void*)silence_buffer, 60000);
-    ARQPostRequest(&request, 0, 0, 1, (unsigned long)buf, silence_buffer, 60000, arq_callback);
+    DCInvalidateRange((void*)(UPtr)silence_buffer, 60000);
+    ARQPostRequest(&request, 0, 0, 1, (UPtr)buf, silence_buffer, 60000, arq_callback);
     OSRestoreInterrupts(enabled);
     while (SoundFlags != 0)
     {
@@ -738,7 +744,7 @@ void iSndInit()
         aram = ARAlloc(24000);
         streams[i].dest_a = aram;
         streams[i].dest_b = aram + 12000;
-        streams[i].source_a = (unsigned int)stream_buffer + offset;
+        streams[i].source_a = (UPtr)stream_buffer + offset;
         offset += 12000;
     }
     AXRegisterCallback(fcb);
@@ -1557,7 +1563,7 @@ void iSndLoadSounds(void* data)
             signed int enabled = OSDisableInterrupts();
             DCStoreRange(stream_buffer, size);
             ARQRequest request;
-            ARQPostRequest(&request, 0, 0, 1, (unsigned long)stream_buffer, aram + done, size,
+            ARQPostRequest(&request, 0, 0, 1, (UPtr)stream_buffer, aram + done, size,
                            arq_callback);
             SoundFlags |= 1;
             OSRestoreInterrupts(enabled);

@@ -10,7 +10,10 @@
 
 #define NULL 0
 
-extern "C" void* memcpy(void* dst, const void* src, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memcpy(void* dst, const void* src, size_t n);
 
 #define SCENE_ID(s) ((((s)[0] & ~0x20) << 24) | ((s)[1] << 16) | ((s)[2] << 8) | (s)[3])
 

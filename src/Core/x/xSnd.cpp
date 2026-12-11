@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xSnd.h"
 #include "xEnt.h"
 #include "zGlobals.h"
@@ -235,10 +236,10 @@ unsigned int xSndPlay3D(unsigned int id, float vol, float pitch, unsigned int pr
     vp->flags = vflags;
     vp->flags |= 1;
     vp->deadct = 0;
-    vp->parentID = (unsigned int)parent;
+    vp->parentID = PTR_TO_U32(parent); // entities live in the xMem arena (below 4 GB)
     vp->parentPos = 0;
     xVec3Copy(&vp->pos,
-              &((_xMat4x3*)((_xEnt*)((unsigned int)parent & ~3))->model->Mat)->pos);
+              &((_xMat4x3*)((_xEnt*)((UPtr)parent & ~(UPtr)3))->model->Mat)->pos);
     vp->radius2 = radius <= 0.0f ? 1000000.0f : radius * radius;
     vp->flags |= 0x18;
     iSndPlay(vp);
