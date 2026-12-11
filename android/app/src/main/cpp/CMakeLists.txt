@@ -102,6 +102,10 @@ endif()
 set(GAME_INCS ${PC}/include ${ROOT}/include ${ROOT}/src/Core/x ${ROOT}/src/Core/gc ${ROOT}/src/Game)
 set(GAME_DEFS PC_PORT=1 VERSION_GIHE78 BUILD_VERSION=0)
 set(SYS_LIBS GLESv3 EGL android log m dl)
+# Static archives (FFmpeg, the game, rl_achievements) stay private to
+# libscooby.so: their symbols are not exported, so they are not preemptible and
+# FFmpeg's aarch64 assembly (non-PIC adrp to ff_tx_tab_*) links.
+set(SCOOBY_LINK_OPTS -Wl,--exclude-libs,ALL)
 
 # The shard s6 files (SHARDS.toml s6_android_shell).
 set(SHELL_SOURCES
@@ -120,7 +124,7 @@ if(SCOOBY_TARGET STREQUAL "shell")
     target_compile_options(scooby PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17> -g -O1 -Wall
         -Wno-unused-function -Wno-unused-variable -Werror=implicit-function-declaration)
     # The rest of the game is not linked in this check: let it stay undefined.
-    target_link_options(scooby PRIVATE -Wl,-z,undefs)
+    target_link_options(scooby PRIVATE -Wl,-z,undefs ${SCOOBY_LINK_OPTS})
     target_link_libraries(scooby PRIVATE SDL2 ${FF_LIBS} ${QVR_LIBS} ${SYS_LIBS})
     return()
 elseif(NOT SCOOBY_TARGET STREQUAL "game")
@@ -169,3 +173,4 @@ target_include_directories(scooby PRIVATE ${PC}/include ${PC}/rw ${FF_INCS} ${QV
 target_compile_definitions(scooby PRIVATE PC_GPU_GLES3=1 ${FF_DEFS} ${QVR_DEFS})
 target_compile_options(scooby PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17> -g -O1 -fsigned-char)
 target_link_libraries(scooby PRIVATE scoobygame SDL2 rl_achievements ${FF_LIBS} ${QVR_LIBS} ${SYS_LIBS})
+target_link_options(scooby PRIVATE ${SCOOBY_LINK_OPTS})
