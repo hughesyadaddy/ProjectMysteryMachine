@@ -91,6 +91,20 @@ file(GLOB PC_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/rw/*.cpp)
 list(APPEND PC_SOURCES ${PC_STUBS})
+# Quest port (Wave 0 pre-wire, see SHARDS.toml): every shard's sources are
+# already listed by the globs above, so shards never edit this file.
+#   pc/src/iAssetWiden.cpp, pc/src/iAssetHooks.cpp   s3 (identity on 32-bit)
+#   pc/rw/gpu_gles3.cpp                              s5 (empty unless PC_GPU_GLES3)
+#   pc/src/platform_android.cpp                      s6 (empty unless __ANDROID__)
+# PC_GPU_GLES3 swaps the OpenGL backend for the GLES 3.2 one (default on Android).
+if(ANDROID)
+    option(PC_GPU_GLES3 "Use the GLES 3.2 renderer (pc/rw/gpu_gles3.cpp)" ON)
+else()
+    option(PC_GPU_GLES3 "Use the GLES 3.2 renderer (pc/rw/gpu_gles3.cpp)" OFF)
+endif()
+if(PC_GPU_GLES3)
+    list(FILTER PC_SOURCES EXCLUDE REGEX "/rw/gpu_gl\\.cpp$")
+endif()
 # The PC platform sources build once and link into two executables:
 #   scooby.exe        release: Windows GUI subsystem, so no console window.
 #   scooby_debug.exe  testing: console subsystem, so pc_log and the stub
@@ -101,6 +115,9 @@ target_compile_options(scooby_pc PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>
 # Only for the usage requirements (includes, PC_PORT, ...) when compiling the
 # PC sources; the executables below link it again for real.
 target_link_libraries(scooby_pc PRIVATE scoobygame SDL2::SDL2 rl_achievements)
+if(PC_GPU_GLES3)
+    target_compile_definitions(scooby_pc PRIVATE PC_GPU_GLES3=1)
+endif()
 
 # VR: PC_VR_FAST_REPLAY=ON builds the renderer (pc/rw/gpu_gl.cpp, which replays
 # the frame per eye) with -O2; off keeps the port's -O0 everywhere.

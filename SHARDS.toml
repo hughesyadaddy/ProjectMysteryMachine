@@ -1,0 +1,135 @@
+# Quest 3 arm64 port: shard ownership. Wave 0, frozen by the orchestrator.
+#
+# Every shard works only in its own worktree on its own branch and may change
+# only files matched by `owns` (minus `excludes`). Files matched by no shard
+# are orchestrator-only (changed on main by the orchestrator).
+# tools/gate.ps1 enforces this before every push.
+#
+# Contract files (frozen, orchestrator-only): include/types.h (64-bit block),
+# pc/include/iAssetWiden.h, pc/rw/gpu.h, pc/CMakeLists.txt, SHARDS.toml,
+# tools/gate.ps1. pc/CMakeLists.txt is locked: every shard's files are already
+# pre-wired (globs + PC_GPU_GLES3); ask the orchestrator for build changes.
+#
+# Scratch: put build dirs, ccache, temp and logs under scratch_root (NAS),
+# one build dir per worktree. Never take tools\\gpu-lock.ps1 for CPU-only
+# compiles/tests; only for real GPU/OpenXR/device runs.
+#
+# Arrays: one quoted entry per line (tools/gate.ps1 has a small parser).
+
+[meta]
+repo = "https://github.com/hughesyadaddy/ProjectMysteryMachine"
+base = "main"
+upstream = "https://github.com/Etopia122/ProjectMysteryMachine"
+worktree_root = "H:/vr-builds/no100f-quest"
+scratch_root = "N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch"
+contracts = [
+  "include/types.h",
+  "pc/include/iAssetWiden.h",
+  "pc/rw/gpu.h",
+  "pc/CMakeLists.txt",
+  "SHARDS.toml",
+  "tools/gate.ps1",
+]
+
+[[shard]]
+id = "s1_x64_core"
+branch = "shard/s1-x64-core"
+worktree = "wt-s1-core"
+desc = "64-bit clean Core: pointer casts to UPtr, heap, stub generator"
+owns = [
+  "src/Core/**",
+  "pc/src/os_heap.cpp",
+  "pc/tools/genstubs.py",
+  "pc/src/stubs_gen.S",
+]
+excludes = []
+
+[[shard]]
+id = "s2_x64_game"
+branch = "shard/s2-x64-game"
+worktree = "wt-s2-game"
+desc = "64-bit clean Game code"
+owns = [
+  "src/Game/**",
+]
+excludes = []
+
+[[shard]]
+id = "s3_asset_widen"
+branch = "shard/s3-asset-widen"
+worktree = "wt-s3-assets"
+desc = "On-load widening of 32-bit asset structs on 64-bit hosts"
+owns = [
+  "pc/src/iAssetWiden.*",
+  "pc/src/iAssetHooks.*",
+  "pc/include/iAssetHooks.*",
+  "pc/tools/asset_layouts.py",
+  "pc/src/asset_layouts_gen.inc",
+]
+excludes = []
+
+[[shard]]
+id = "s4_rw_x64"
+branch = "shard/s4-rw-x64"
+worktree = "wt-s4-rw"
+desc = "64-bit clean RenderWare layer (layout asserts, streams)"
+owns = [
+  "pc/rw/**",
+]
+excludes = [
+  "pc/rw/gpu.h",
+  "pc/rw/gpu_gl.cpp",
+  "pc/rw/gpu_gles3.cpp",
+  "pc/rw/shaders/**",
+  "pc/rw/rw_engine.cpp",
+]
+
+[[shard]]
+id = "s5_gles3_renderer"
+branch = "shard/s5-gles3-renderer"
+worktree = "wt-s5-gles3"
+desc = "GLES 3.2 backend implementing gpu.h (+ optional multiview hooks)"
+owns = [
+  "pc/rw/gpu_gles3.cpp",
+  "pc/rw/shaders/**",
+]
+excludes = []
+
+[[shard]]
+id = "s6_android_shell"
+branch = "shard/s6-android-shell"
+worktree = "wt-s6-android"
+desc = "Android/Quest app shell, SDL audio, FMV, CMake, Win32 guards"
+owns = [
+  "android/**",
+  "pc/src/platform_android.*",
+  "pc/include/platform_android.*",
+  "pc/src/audio_sdl.cpp",
+  "pc/src/fmv.cpp",
+  "pc/src/main.cpp",
+  "pc/rw/rw_engine.cpp",
+  "pc/src/fpcheck.cpp",
+  "pc/src/gc_lowmem.cpp",
+]
+# Every pc/ file using Win32 APIs (windows.h, XInput, GetModuleHandle, _WIN32)
+# is owned by s6 above, so s1/s2/s4 never touch them. The two VR files below
+# belong to s7; s6 may add `#ifdef _WIN32` guards to them only.
+# pc/launcher/** is Windows-only and is not built for Android.
+win32_guard_files = [
+  "pc/src/vr.cpp",
+  "pc/src/vr_xr_qvr.cpp",
+]
+excludes = []
+
+[[shard]]
+id = "s7_quest_vr_core"
+branch = "shard/s7-quest-vr"
+worktree = ""
+desc = "Quest VR Core: the questvr library (separate repo, never fork it) and the game's VR glue"
+external = "questvr is owned by the Quest VR Core bot; ask it for library changes"
+owns = [
+  "pc/src/vr*.cpp",
+  "pc/src/vr*.h",
+  "pc/include/pc_vr.h",
+]
+excludes = []

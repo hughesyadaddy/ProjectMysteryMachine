@@ -45,12 +45,25 @@ typedef double F64;
 
 typedef signed char s8;
 typedef signed short s16;
+#if defined(PC_PORT) && defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+// LP64 (Android arm64): long is 8 bytes; keep s32/u32 at 4.
+typedef signed int s32;
+#else
 typedef signed long s32;
+#endif
 typedef signed long long s64;
 typedef unsigned char u8;
 typedef unsigned short u16;
+#if defined(PC_PORT) && defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+typedef unsigned int u32;
+#else
 typedef unsigned long u32;
+#endif
+#if defined(PC_PORT) && defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8 && defined(__SIZE_TYPE__)
+typedef __SIZE_TYPE__ size_t;
+#else
 typedef unsigned long size_t;
+#endif
 typedef unsigned long long u64;
 
 typedef unsigned short ushort;
@@ -90,5 +103,58 @@ typedef wchar_t wint_t;
 #endif
 
 #define UINT32_MAX 0xffffffff
+
+// ---------------------------------------------------------------------------
+// 64-bit port contract (Quest 3 arm64 / Windows x64). Wave 0, frozen: change
+// only through the orchestrator. Everything here is a no-op on the shipping
+// 32-bit x86 build.
+// ---------------------------------------------------------------------------
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+#define PC_PTR64 1
+#else
+#define PC_PTR64 0
+#endif
+#if defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+#define PC_LONG64 1 // LP64 (Android/Linux arm64): long is 8 bytes
+#else
+#define PC_LONG64 0
+#endif
+
+// Pointer-sized unsigned/signed integers. Use UPtr wherever the game casts a
+// pointer to an integer (never u32/S32/int).
+#if defined(__UINTPTR_TYPE__)
+typedef __UINTPTR_TYPE__ UPtr;
+typedef __INTPTR_TYPE__ SPtr;
+#else
+typedef unsigned long UPtr;
+typedef signed long SPtr;
+#endif
+
+// A 32-bit pointer/offset field as stored in on-disc asset data. Placeholder:
+// on 32-bit hosts it is used as a real pointer; on 64-bit hosts the asset
+// widening layer (pc/include/iAssetWiden.h, shard s3) resolves it.
+typedef unsigned int iPtr32;
+
+#ifdef __cplusplus
+#define PC_STATIC_ASSERT(c, m) static_assert(c, m)
+#else
+#define PC_STATIC_ASSERT(c, m) _Static_assert(c, m)
+#endif
+#define PC_IF_PTR64(a, b) PC_IF_PTR64_I(PC_PTR64, a, b)
+#define PC_IF_PTR64_I(p, a, b) PC_IF_PTR64_J(p, a, b)
+#define PC_IF_PTR64_J(p, a, b) PC_IF_PTR64_##p(a, b)
+#define PC_IF_PTR64_1(a, b) a
+#define PC_IF_PTR64_0(a, b) b
+// Marks code that is only correct with 4-byte pointers; 64-bit builds fail
+// here until the owning shard fixes it.
+#if PC_PTR64 && defined(PC_64BIT_STRICT)
+#define PC_X86_ONLY(why) PC_STATIC_ASSERT(0, "x86-only: " why)
+#else
+#define PC_X86_ONLY(why)
+#endif
+
+PC_STATIC_ASSERT(sizeof(UPtr) == sizeof(void*), "UPtr must be pointer sized");
+PC_STATIC_ASSERT(sizeof(iPtr32) == 4, "iPtr32 must be 4 bytes");
+PC_STATIC_ASSERT(sizeof(s32) == 4 && sizeof(u32) == 4, "s32/u32 must be 4 bytes");
 
 #endif // !TYPES_H

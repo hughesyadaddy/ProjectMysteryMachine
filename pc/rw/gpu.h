@@ -4,6 +4,11 @@
 // Conventions: matrices are column-major (OpenGL style) and describe an upright
 // image (row 0 at the top for 2D, +Y up in clip space). A backend whose render
 // targets are stored upside down flips them itself, cull mode included.
+//
+// CONTRACT FROZEN (Wave 0, Quest port): the 36 gpu_* functions below are the
+// interface every backend implements (gpu_gl.cpp on PC, gpu_gles3.cpp on
+// Quest, shard s5). Do not add, remove or change their signatures outside the
+// orchestrator; new capabilities go in the optional hooks at the end.
 #ifndef PC_GPU_H
 #define PC_GPU_H
 
@@ -201,5 +206,23 @@ void gpu_vr_hud_size(int* w, int* h);
 
 // Shared helper for backends: scans a raster's pixels for alpha < 255.
 void pc_raster_scan_alpha(PcRaster* r);
+
+// ---- Optional stereo / multiview hooks (Wave 0 contract) ----------------
+// Weak declarations: a backend may implement them (gpu_gles3.cpp with
+// GL_OVR_multiview2); gpu_gl.cpp does not. Callers must test the symbol first,
+// e.g. `if (gpu_mv_supported && gpu_mv_supported()) ...`.
+#if defined(__GNUC__) || defined(__clang__)
+#define PC_GPU_OPTIONAL __attribute__((weak))
+#else
+#define PC_GPU_OPTIONAL
+#endif
+// True when the backend can render both eyes in one pass (multiview).
+bool gpu_mv_supported() PC_GPU_OPTIONAL;
+// Bind a 2-layer colour/depth array (runtime swapchain images, GL names) as the
+// target for the following draws; 0 names: backend-owned arrays of w x h.
+bool gpu_mv_begin(unsigned int colorArray, unsigned int depthArray, int w, int h, int msaa) PC_GPU_OPTIONAL;
+// Per-eye view and projection (column-major, 2 x 16 floats each) for the pass.
+void gpu_mv_set_views(const float* views2, const float* projs2) PC_GPU_OPTIONAL;
+void gpu_mv_end() PC_GPU_OPTIONAL;
 
 #endif
