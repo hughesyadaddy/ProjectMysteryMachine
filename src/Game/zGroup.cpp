@@ -111,3 +111,12 @@ unsigned int zGroupGetItem(_zGroup* g, unsigned int index)
 {
     return ((unsigned int*)(g->asset + 1))[index];
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zGroup) == 0x14, "_zGroup x86 size");
+unsigned int zSceneRuntimeSize_Group()
+{
+    return sizeof(_zGroup);
+}

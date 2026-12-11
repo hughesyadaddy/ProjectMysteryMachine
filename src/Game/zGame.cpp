@@ -42,7 +42,7 @@ public:
 };
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
 char* strcpy(char* dst, const char* src);
 int sprintf(char* buf, const char* fmt, ...);
 

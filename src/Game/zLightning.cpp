@@ -1,4 +1,5 @@
 #include "zGlobals.h"
+#include "zPortTypes.h"
 #include "zScene.h"
 #include "xMemMgr.h"
 #include "xString.h"
@@ -404,10 +405,10 @@ void zLightningDebugText(char* buf)
 
 void zLightningRender()
 {
-    unsigned int* tex = (unsigned int*)xSTFindAsset(xStrHash("LIGHTNING"), 0);
+    void** tex = (void**)xSTFindAsset(xStrHash("LIGHTNING"), 0); // RwTexture*: raster first
     if (tex)
     {
-        RwRenderStateSet(1, (void*)*tex);
+        RwRenderStateSet(1, *tex);
     }
 
     for (signed int i = 0; i < 48; i++)

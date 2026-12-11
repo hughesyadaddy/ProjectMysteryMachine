@@ -29,6 +29,7 @@
 #include "xTRC.h"
 #include "xEnv.h"
 #include "iEnv.h"
+#include "zPort64.h"
 
 #ifndef NULL
 #define NULL 0
@@ -58,14 +59,14 @@ public:
 class RpGeometry
 {
 public:
-    unsigned char pad0[0x68];
+    unsigned char pad0[offsetof(zRpGeometryView, morphTarget)];
     RpMorphTarget* morphTarget; // 0x68
 };
 
 class RpAtomic
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[sizeof(zRpAtomicHead)];
     RpGeometry* geometry;         // 0x18
     RwSphere boundingSphere;      // 0x1C
     RwSphere worldBoundingSphere; // 0x2C
@@ -160,9 +161,16 @@ public:
     float Time;               // 0x8
     float CurrentSpeed;       // 0xC
     float BilinearLerp[2];    // 0x10
-    unsigned char pad18[0x24 - 0x18];
+    class xAnimEffect* Effect;             // 0x18
+    unsigned int ActiveCount;              // 0x1C
+    class xAnimActiveEffect* ActiveList;   // 0x20
     xAnimPlay* Play;          // 0x24
-    unsigned char pad28[0x54 - 0x28];
+    float LastTime;                        // 0x28
+    _xVec3 LastTranslation;                // 0x2C
+    float LastYaw;                         // 0x38
+    unsigned int pad;                      // 0x3C
+    float LastQuat[4];                     // 0x40
+    xAnimTransition* Sync;                 // 0x50
     xAnimTransition* Tran;    // 0x54
     xAnimSingle* Blend;       // 0x58
     float BlendFactor;        // 0x5C
@@ -322,10 +330,11 @@ public:
     signed short pitch;        // 0xA
 };
 
-class st_zEntVillain : public _zEnt
+class st_zEntVillain : public zEntVillainHead
 {
 public:
-    unsigned char pad0EC[0x338 - 0xEC];
+    iModelTag tag_vert[12]; // 0x1B4
+    signed int flg_vert;    // 0x334
     tagzFeet feet;     // 0x338
     zSFX* sfx_curTalk; // 0x344
     _xBound bound2;    // 0x348
@@ -636,11 +645,11 @@ char* strcat(char* dst, const char* src);
 #ifndef PC_PORT
 signed int xScrFxIsFading();
 #endif
-void* memset(void* dst, int c, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
 long labs(long x);
 void fn_8000A080(signed int);
 int strcmp(const char* a, const char* b);
-void* memcpy(void* dst, const void* src, unsigned int n);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 double acos(double);
 signed int sprintf(char* s, const char* format, ...);
 }
@@ -4453,7 +4462,7 @@ void zEntPlayer_Update(_xEnt* ent, _xScene* sc, float dt)
     {
         _xCollis bbc;
         bbc.flags = 0;
-        _xBox bbox = *(_xBox*)((char*)globals.sceneCur->env->geom->world + 0x50);
+        _xBox bbox = *(_xBox*)((zRpWorldView*)globals.sceneCur->env->geom->world)->boundingBox;
         bbox.upper.y += 10.0f;
         xSphereHitsBox(&ent->bound.sph, &bbox, &bbc);
         if (!(bbc.flags & 0x11))
@@ -7509,7 +7518,7 @@ static _xVec3* GetPosVec(xBase* target)
     switch (target->baseType)
     {
     case 13:
-        pos = *(_xVec3**)((char*)target + 0x14); // _xMovePoint::pos
+        pos = ((zMovePointView*)target)->pos;
         break;
     case 2:
     case 3:

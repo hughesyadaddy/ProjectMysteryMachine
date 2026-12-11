@@ -6,10 +6,11 @@
 #include "zScene.h"
 #include "xSnd.h"
 #include "iSnd.h"
+#include "zPort64.h"
 
 extern "C" {
 int sprintf(char* s, const char* format, ...);
-char* strncpy(char* dst, const char* src, unsigned int n);
+char* strncpy(char* dst, const char* src, __SIZE_TYPE__ n);
 int atoi(const char* s);
 signed int fn_800C9698(char* buffer);
 signed int fn_800C96C0(char* buffer);
@@ -423,7 +424,7 @@ static inline signed int zVarToUpper(char c)
 
 static inline unsigned int zVarPlayerAnimFlags()
 {
-    return *(unsigned int*)(*(char**)(*(char**)(*(char**)((char*)globals.player.ent.model + 0xC) + 8) + 4) + 0x10);
+    return ((zAnimPlayView*)globals.player.ent.model->Anim)->Single->State->UserFlags;
 }
 
 static inline void zVarGameSlotInfo(signed int i)

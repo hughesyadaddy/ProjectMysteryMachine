@@ -4,7 +4,7 @@
 #include "xAnim.h"
 #include "xstransvc.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+extern "C" void* memset(void* dst, int c, __SIZE_TYPE__ n);
 
 class _tagLightning;
 class _xMovePoint;
@@ -399,4 +399,13 @@ signed int zEGeneratorEventCB(xBase* from, xBase* to, unsigned int toEvent, floa
         break;
     }
     return 1;
+}
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(zEGenerator) == 0x11C, "zEGenerator x86 size");
+unsigned int zSceneRuntimeSize_EGenerator()
+{
+    return sizeof(zEGenerator);
 }

@@ -614,3 +614,12 @@ void zEntHangable_FollowUpdate(_zEntHangable* ent)
     }
 }
 #pragma auto_inline off
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zEntHangable) == 0x144, "_zEntHangable x86 size");
+unsigned int zSceneRuntimeSize_Hanger()
+{
+    return sizeof(_zEntHangable);
+}

@@ -6,6 +6,7 @@
 // zHudAspectDeadStripped and zHudLayoutDeadStripped must be stripped by the
 // linker once this unit is Matching.
 #include "zGlobals.h"
+#include "zPort64.h"
 #include "zScene.h"
 #include "xMath.h"
 #include "xMath3.h"
@@ -488,14 +489,14 @@ public:
 class RpGeometry
 {
 public:
-    unsigned char pad0[0x20];
+    unsigned char pad0[sizeof(zRpGeometryHead)];
     RpMaterialList matList; // 0x20
 };
 
 class RpAtomic
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[sizeof(zRpAtomicHead)];
     RpGeometry* geometry; // 0x18
 };
 
@@ -509,7 +510,7 @@ public:
 };
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned int n);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 signed int sprintf(char* s, const char* format, ...);
 void fn_80030494(signed int type, float alpha);
 }

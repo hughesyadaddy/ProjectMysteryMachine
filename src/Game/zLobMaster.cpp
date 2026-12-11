@@ -7,8 +7,8 @@
 #include "zGlobals.h"
 #include "zScene.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
-extern "C" void* memcpy(void* dst, const void* src, unsigned int n);
+extern "C" void* memset(void* dst, int c, __SIZE_TYPE__ n);
+extern "C" void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 
 #define SCENE_ID(s) ((((s)[0] & ~0x20) << 24) | ((s)[1] << 16) | ((s)[2] << 8) | (s)[3])
 

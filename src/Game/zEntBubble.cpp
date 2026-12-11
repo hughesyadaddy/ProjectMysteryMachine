@@ -1,4 +1,5 @@
 #include "zGlobals.h"
+#include "zPort64.h"
 #include "zScene.h"
 #include "zParEmitter.h"
 #include "xCollide.h"
@@ -9,8 +10,8 @@
 #include "xParGroup.h"
 #include "xPar.h"
 
-extern "C" void* memcpy(void* dst, const void* src, unsigned int n);
-extern "C" void* memset(void* dst, int c, unsigned int n);
+extern "C" void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
+extern "C" void* memset(void* dst, int c, __SIZE_TYPE__ n);
 
 class RpMaterial
 {
@@ -22,14 +23,14 @@ public:
 class RpGeometry
 {
 public:
-    unsigned char pad0[0x20];
+    unsigned char pad0[sizeof(zRpGeometryHead)];
     RpMaterial** materials; // 0x20
 };
 
 class RpAtomic
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[sizeof(zRpAtomicHead)];
     RpGeometry* geometry;   // 0x18
     _xVec3 boundingCenter;  // 0x1C
     float boundingRadius;   // 0x28

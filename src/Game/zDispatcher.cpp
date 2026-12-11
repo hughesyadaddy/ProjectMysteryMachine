@@ -5,7 +5,7 @@
 #include "iDraw.h"
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
 
 void fn_800CD254();
 void fn_800CD268(signed int enable);

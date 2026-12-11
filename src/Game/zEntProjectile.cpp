@@ -18,8 +18,8 @@
 #endif
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
-void* memcpy(void* dst, const void* src, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 }
 
 class _zEnt;

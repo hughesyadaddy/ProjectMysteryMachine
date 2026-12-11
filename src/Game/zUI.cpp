@@ -6,7 +6,7 @@
 
 extern "C" {
 int sprintf(char* s, const char* format, ...);
-char* strncpy(char* dst, const char* src, unsigned int n);
+char* strncpy(char* dst, const char* src, __SIZE_TYPE__ n);
 void qsort(void* base, unsigned int n, unsigned int size, int (*cmp)(const void*, const void*));
 }
 
@@ -605,4 +605,13 @@ signed int zUIEventCB(xBase* from, xBase* to, unsigned int toEvent, float* toPar
         break;
     }
     return 1;
+}
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zUI) == 0xF8, "_zUI x86 size");
+unsigned int zSceneRuntimeSize_UI()
+{
+    return sizeof(_zUI);
 }

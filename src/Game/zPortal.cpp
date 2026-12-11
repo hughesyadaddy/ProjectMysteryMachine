@@ -66,3 +66,12 @@ signed int zPortalEventCB(xBase* from, xBase* to, unsigned int toEvent, float* t
     }
     return 1;
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zPortal) == 0x14, "_zPortal x86 size");
+unsigned int zSceneRuntimeSize_Portal()
+{
+    return sizeof(_zPortal);
+}

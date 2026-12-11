@@ -16,6 +16,32 @@
 #include "iModel.h"
 #include "xCollide.h"
 #include "xSnd.h"
+#include "zPort64.h"
+
+class p2EntHangableAsset;
+
+// Same layout as zEntHangable.cpp.
+class _zEntHangable : public _zEnt
+{
+public:
+    p2EntHangableAsset* hangInfo; // 0xEC
+    _xVec3 pivot;                 // 0xF0
+    _xVec3 endpos;                // 0xFC
+    _xVec3 vel;                   // 0x108
+    _xVec3 swingplane;            // 0x114
+    float grabTimer;              // 0x120
+    float spin;                   // 0x124
+    unsigned int state;           // 0x128
+    _zEnt* shaggy;                // 0x12C
+    signed int enabled;           // 0x130
+    _zEnt* follow;                // 0x134
+    signed int moving;            // 0x138
+    float candle_timer;           // 0x13C
+    signed int candle_state;      // 0x140
+};
+#if !PC_PTR64
+PC_STATIC_ASSERT(sizeof(_zEntHangable) == 0x144, "_zEntHangable x86 size");
+#endif
 
 #ifndef NULL
 #define NULL 0
@@ -81,7 +107,18 @@ public:
     xAnimState* State;        // 0x4
     float Time;               // 0x8
     float CurrentSpeed;       // 0xC
-    unsigned char pad10[0x58 - 0x10];
+    float BilinearLerp[2];          // 0x10
+    xAnimEffect* Effect;            // 0x18
+    unsigned int ActiveCount;       // 0x1C
+    xAnimActiveEffect* ActiveList;  // 0x20
+    class xAnimPlay* Play;          // 0x24
+    float LastTime;                 // 0x28
+    _xVec3 LastTranslation;         // 0x2C
+    float LastYaw;                  // 0x38
+    unsigned int pad;               // 0x3C
+    float LastQuat[4];              // 0x40
+    class xAnimTransition* Sync;    // 0x50
+    class xAnimTransition* Tran;    // 0x54
     xAnimSingle* Blend;       // 0x58
 };
 
@@ -178,10 +215,10 @@ public:
 class st_zEntVillain;
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
-void* memcpy(void* dst, const void* src, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 int strcmp(const char* a, const char* b);
-int strncmp(const char* a, const char* b, unsigned int n);
+int strncmp(const char* a, const char* b, __SIZE_TYPE__ n);
 char* strstr(const char* s, const char* sub);
 signed int fn_80015EAC(char* fmt, ...);
 }
@@ -777,7 +814,7 @@ unsigned int Shaggy1_LetGo(xAnimTransition*, xAnimSingle*, _zEnt* ent)
     ShaggyGuts* guts = ShaggyGetGuts(ent);
     _zEntHangable* hang = guts->hangme;
     unsigned char ret = 0;
-    if (hang == NULL || *(signed int*)((char*)hang + 0x130) <= 0)
+    if (hang == NULL || hang->enabled <= 0)
     {
         ret = 1;
     }
@@ -789,7 +826,7 @@ unsigned int Shaggy1_LetGoShark(xAnimTransition*, xAnimSingle*, _zEnt* ent)
     ShaggyGuts* guts = ShaggyGetGuts(ent);
     _zEntHangable* hang = guts->hangme;
     unsigned char ret = 0;
-    if (hang == NULL || *(signed int*)((char*)hang + 0x130) <= 0)
+    if (hang == NULL || hang->enabled <= 0)
     {
         ret = 1;
     }
@@ -904,7 +941,7 @@ unsigned int Shaggy1_TurnCB(xAnimTransition*, xAnimSingle*, _zEnt* ent)
     ShaggyGuts* guts = ShaggyGetGuts(ent);
     float ang = xAngleClamp(atan2(ent->frame->mat.at.x, ent->frame->mat.at.z));
     _xEntFrame* frame = ent->frame;
-    _xVec3* pos = *(_xVec3**)((char*)guts->facept + 0x14);
+    _xVec3* pos = ((zMovePointView*)guts->facept)->pos;
     float diff = xAngleClamp(atan2(pos->x - frame->mat.pos.x, pos->z - frame->mat.pos.z)) - ang;
     if (diff > 3.1415927f)
     {
@@ -1532,7 +1569,7 @@ void Shaggy1_Update(_zEnt* ent, _xScene* sc, float dt)
                 _zEnt* other = zsc->ents[i];
                 if (other->baseType == 4)
                 {
-                    unsigned int flags = *(unsigned int*)((char*)other + 0xEC);
+                    unsigned int flags = ((zEntPickupHead*)other)->state;
                     if ((flags & 0x3F) == 1)
                     {
                         _xMat4x3* m = (_xMat4x3*)other->model->Mat;
@@ -1544,7 +1581,7 @@ void Shaggy1_Update(_zEnt* ent, _xScene* sc, float dt)
                         float z2 = dz * dz;
                         if (x2 + y2 + z2 < 4.0f)
                         {
-                            *(unsigned int*)((char*)other + 0xEC) = (flags & ~0x3F) | 2;
+                            ((zEntPickupHead*)other)->state = (flags & ~0x3F) | 2;
                         }
                     }
                 }
@@ -1794,7 +1831,7 @@ void Shaggy1_Move(_xEnt* ent, _xScene* s, float dt, _xEntFrame* frame)
                 {
                     _xMat4x3* mat = (_xMat4x3*)ent->model->Mat;
                     xVec3Copy(&globals.player.Shaggy1.HangStart, &mat->pos);
-                    _xVec3* pivot = (_xVec3*)((char*)globals.player.Shaggy1.HangTarget + 0xFC);
+                    _xVec3* pivot = &((_zEntHangable*)globals.player.Shaggy1.HangTarget)->endpos;
                     globals.player.Shaggy1.HangRelative.x = pivot->x - mat->pos.x;
                     float ry = (pivot->y - mat->pos.y) - 2.2f;
                     globals.player.Shaggy1.HangRelative.y = ry;
@@ -1817,7 +1854,7 @@ void Shaggy1_Move(_xEnt* ent, _xScene* s, float dt, _xEntFrame* frame)
                 globals.player.Shaggy1.Grab = NULL;
                 globals.player.Shaggy1.HangTarget = NULL;
                 zEntEvent((xBase*)guts->hangme, 0xCF);
-                xBase* link = *(xBase**)((char*)guts->hangme + 0x134);
+                xBase* link = (xBase*)guts->hangme->follow;
                 if (link != NULL)
                 {
                     zEntEvent(link, 0xCF);
@@ -2084,7 +2121,7 @@ void Shaggy1_ChooseThrowTarget(_zEnt* ent)
             break;
         }
         case 13:
-            nearpt = **(_xVec3**)((char*)tgt + 0x14);
+            nearpt = *((zMovePointView*)tgt)->pos;
             break;
         case 2:
         case 3:
@@ -2160,7 +2197,7 @@ void Shaggy1_ChooseThrowTarget(_zEnt* ent)
         {
             return;
         }
-        if (*(signed int*)((char*)hang + 0x130) > 0)
+        if (((_zEntHangable*)hang)->enabled > 0)
         {
             _xMat4x3* hmat = (_xMat4x3*)hang->model->Mat;
             float dz = hmat->pos.z - bz;
@@ -2177,7 +2214,7 @@ void Shaggy1_ChooseThrowTarget(_zEnt* ent)
                     globals.player.Shaggy1.HangTarget = hang;
                     globals.player.Shaggy1.HangStart.y = 0.0f;
                     globals.player.Shaggy1.HangRelative.y = 0.0f;
-                    xBase* link = *(xBase**)((char*)hang + 0x134);
+                    xBase* link = (xBase*)((_zEntHangable*)hang)->follow;
                     if (link != NULL)
                     {
                         zEntEvent(link, 0x13);
@@ -2777,14 +2814,14 @@ signed int Shaggy3_EventCB(xBase* from, xBase* to, unsigned int toEvent, float* 
 unsigned int Shaggy5_MoveTran(xAnimTransition* tran, xAnimSingle*, _zEnt* ent)
 {
     ShaggyGuts* guts = ShaggyGetGuts(ent);
-    signed int goal = *(signed int*)((char*)ent + 0x114);
+    signed int goal = ((zEntVillainHead*)ent)->goal;
     return (goal == 6 || goal == 8) && guts->prefMove == tran->UserFlags;
 }
 
 unsigned int Shaggy5_IdleTran(xAnimTransition* tran, xAnimSingle*, _zEnt* ent)
 {
     ShaggyGuts* guts = ShaggyGetGuts(ent);
-    signed int goal = *(signed int*)((char*)ent + 0x114);
+    signed int goal = ((zEntVillainHead*)ent)->goal;
     return goal != 6 && goal != 8 && guts->prefIdle == tran->UserFlags;
 }
 
@@ -2820,7 +2857,7 @@ unsigned int Shaggy5_EatMoveCB(xAnimTransition*, xAnimSingle*, _zEnt* ent)
 unsigned int Shaggy5_EatStop(xAnimTransition*, xAnimSingle*, _zEnt* ent)
 {
     ShaggyGuts* guts = ShaggyGetGuts(ent);
-    signed int goal = *(signed int*)((char*)ent + 0x114);
+    signed int goal = ((zEntVillainHead*)ent)->goal;
     return goal != 6 && goal != 8 && guts->eatTimer > 0.0f;
 }
 
@@ -2857,13 +2894,13 @@ unsigned int Witch_HasShaggy(xAnimTransition*, xAnimSingle*, _zEnt* ent)
 
 unsigned int Witch_DropShaggyMove(xAnimTransition*, xAnimSingle*, _zEnt* ent)
 {
-    signed int goal = *(signed int*)((char*)ent + 0x114);
+    signed int goal = ((zEntVillainHead*)ent)->goal;
     return (goal == 6 || goal == 8) && !WitchHasShaggy(ent);
 }
 
 unsigned int Witch_DropShaggyIdle(xAnimTransition*, xAnimSingle*, _zEnt* ent)
 {
-    signed int goal = *(signed int*)((char*)ent + 0x114);
+    signed int goal = ((zEntVillainHead*)ent)->goal;
     return goal != 6 && goal != 8 && !WitchHasShaggy(ent);
 }
 
@@ -3071,8 +3108,8 @@ void Shaggy5_Update(_zEnt* ent, _xScene* sc, float dt)
         float dz = mat->pos.z - gmat->pos.z;
         float dx = mat->pos.x - gmat->pos.x;
         float d2 = dx * dx + dz * dz;
-        float* spd_move = (float*)((char*)ent + 0x154);
-        float* spd_chase = (float*)((char*)ent + 0x158);
+        float* spd_move = &((zEntVillainHead*)ent)->spd_move;
+        float* spd_chase = &((zEntVillainHead*)ent)->spd_chase;
         if (d2 < 16.0f)
         {
             *spd_move += 0.5f * dt;
@@ -3292,7 +3329,7 @@ unsigned int Shaggy8_FlipBackCB(xAnimTransition*, xAnimSingle*, _zEnt* ent)
 
 unsigned int Shaggy8_Stopped(xAnimTransition*, xAnimSingle*, _zEnt* ent)
 {
-    signed int goal = *(signed int*)((char*)ent + 0x114);
+    signed int goal = ((zEntVillainHead*)ent)->goal;
     return goal != 6 && goal != 8;
 }
 
@@ -3609,7 +3646,7 @@ signed int Shaggy8_CallToPlayer()
             switch (tgt->baseType)
             {
             case 13:
-                pos = *(_xVec3**)((char*)tgt + 0x14);
+                pos = ((zMovePointView*)tgt)->pos;
                 break;
             case 2:
             case 3:

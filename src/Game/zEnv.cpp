@@ -1,4 +1,5 @@
 #include "xEnv.h"
+#include "zPort64.h"
 #include "iFX.h"
 #include "xstransvc.h"
 #include "xCamera.h"
@@ -48,7 +49,7 @@ public:
 class RpWorldLayout
 {
 public:
-    unsigned char pad0[0x10];
+    unsigned char pad0[sizeof(zRpWorldHead)];
     RpMaterialList matList; // 0x10
 };
 
@@ -209,4 +210,13 @@ signed int zEnvEventCB(xBase* from, xBase* to, unsigned int toEvent, float* toPa
         break;
     }
     return 1;
+}
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zEnv) == 0x14, "_zEnv x86 size");
+unsigned int zSceneRuntimeSize_Env()
+{
+    return sizeof(_zEnv);
 }

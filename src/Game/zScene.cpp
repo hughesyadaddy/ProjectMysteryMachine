@@ -5,6 +5,7 @@
 // linker once this unit is Matching.
 #define xCameraInit xCameraInit_header
 #include "zScene.h"
+#include "zPortTypes.h"
 #include "zGlobals.h"
 #undef xCameraInit
 #include "xserializer.h"
@@ -23,9 +24,9 @@
 #define SCENE_ID(s) ((((s)[0] & ~0x20) << 24) | ((s)[1] << 16) | ((s)[2] << 8) | (s)[3])
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
-void* memcpy(void* dst, const void* src, unsigned int n);
-char* strncpy(char* dst, const char* src, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
+char* strncpy(char* dst, const char* src, __SIZE_TYPE__ n);
 }
 
 class _zEntPickup;
@@ -288,6 +289,79 @@ static zSceneObjectInstanceDesc sInitTable[34] = {
     { NULL, 0, 0, 0, NULL, NULL },
 };
 
+#if PC_PTR64
+// sInitTable carries the x86 object sizes. On 64-bit hosts the objects are
+// larger, so take the real size from the TU that defines each class.
+unsigned int zSceneRuntimeSize_Trig();
+unsigned int zSceneRuntimeSize_Pickup();
+unsigned int zSceneRuntimeSize_Platform();
+unsigned int zSceneRuntimeSize_Pendulum();
+unsigned int zSceneRuntimeSize_Hanger();
+unsigned int zSceneRuntimeSize_Simple();
+unsigned int zSceneRuntimeSize_DestructObj();
+unsigned int zSceneRuntimeSize_Timer();
+unsigned int zSceneRuntimeSize_Counter();
+unsigned int zSceneRuntimeSize_SFX();
+unsigned int zSceneRuntimeSize_Group();
+unsigned int zSceneRuntimeSize_Portal();
+unsigned int zSceneRuntimeSize_Button();
+unsigned int zSceneRuntimeSize_Conditional();
+unsigned int zSceneRuntimeSize_Env();
+unsigned int zSceneRuntimeSize_UI();
+unsigned int zSceneRuntimeSize_UIFont();
+unsigned int zSceneRuntimeSize_Fog();
+unsigned int zSceneRuntimeSize_Light();
+unsigned int zSceneRuntimeSize_ParticleSystem();
+unsigned int zSceneRuntimeSize_ParticleEmitter();
+unsigned int zSceneRuntimeSize_CutSceneMgr();
+unsigned int zSceneRuntimeSize_EGenerator();
+unsigned int zSceneRuntimeSize_Script();
+
+static void zSceneFixRuntimeSizes()
+{
+    static const struct
+    {
+        unsigned int assetType;
+        unsigned int (*size)();
+    } fix[] = {
+        { 'TRIG', zSceneRuntimeSize_Trig },
+        { 'PKUP', zSceneRuntimeSize_Pickup },
+        { 'PLAT', zSceneRuntimeSize_Platform },
+        { 'PEND', zSceneRuntimeSize_Pendulum },
+        { 'HANG', zSceneRuntimeSize_Hanger },
+        { 'SIMP', zSceneRuntimeSize_Simple },
+        { 'DSTR', zSceneRuntimeSize_DestructObj },
+        { 'TIMR', zSceneRuntimeSize_Timer },
+        { 'CNTR', zSceneRuntimeSize_Counter },
+        { 'SFX ', zSceneRuntimeSize_SFX },
+        { 'GRUP', zSceneRuntimeSize_Group },
+        { 'PORT', zSceneRuntimeSize_Portal },
+        { 'BUTN', zSceneRuntimeSize_Button },
+        { 'COND', zSceneRuntimeSize_Conditional },
+        { 'ENV ', zSceneRuntimeSize_Env },
+        { 'UI  ', zSceneRuntimeSize_UI },
+        { 'UIFT', zSceneRuntimeSize_UIFont },
+        { 'FOG ', zSceneRuntimeSize_Fog },
+        { 'LITE', zSceneRuntimeSize_Light },
+        { 'PARS', zSceneRuntimeSize_ParticleSystem },
+        { 'PARE', zSceneRuntimeSize_ParticleEmitter },
+        { 'CSNM', zSceneRuntimeSize_CutSceneMgr },
+        { 'EGEN', zSceneRuntimeSize_EGenerator },
+        { 'SCRP', zSceneRuntimeSize_Script },
+    };
+    for (signed int i = 0; sInitTable[i].name; i++)
+    {
+        for (unsigned int j = 0; j < sizeof(fix) / sizeof(fix[0]); j++)
+        {
+            if (sInitTable[i].assetType == fix[j].assetType)
+            {
+                sInitTable[i].sizeRuntime = fix[j].size();
+            }
+        }
+    }
+}
+#endif
+
 // Type 2 entries keep the ID of the entity to sort against in the float slot.
 static const unsigned int sSortConst0 = 0xFFF2B7A3;
 static const unsigned int sSortConst1 = 0xFFF2B7A4;
@@ -461,10 +535,16 @@ public:
     zPortalAsset* passet; // 0x10
 };
 
+// Same layout as zParSys.cpp (zSceneExit strides through baseList[39]).
 class zParSys : public xBase
 {
 public:
-    char pad[0x18];
+    void* tasset;          // 0x10
+    unsigned int cmdCount; // 0x14
+    void* cmd;             // 0x18
+    void* parent;          // 0x1C
+    void* group;           // 0x20
+    unsigned char visible; // 0x24
 };
 
 class _zEnv : public xBase
@@ -918,10 +998,16 @@ static inline void HackSwapIt(char* buf, signed int size)
 
 class xFontBox;
 
+// Same layout as zEntPlayer.cpp.
 class _tagFeetSkidMark
 {
 public:
-    char pad[0x24];
+    signed int total_feet;  // 0x0
+    void* edge[4];          // 0x4
+    signed int first_idx;   // 0x14
+    signed int total_edges; // 0x18
+    float sample_timer;     // 0x1C
+    float remove_timer;     // 0x20
 };
 
 extern _tagFeetSkidMark sPlayerSkidMark[5];
@@ -1555,6 +1641,9 @@ void zSceneInit(unsigned int theSceneID)
     }
     s->num_base = 0;
 
+#if PC_PTR64
+    zSceneFixRuntimeSizes();
+#endif
     for (i = 0; sInitTable[i].name; i++)
     {
         unsigned int count = xSTAssetCountByType(sInitTable[i].assetType);
@@ -1629,7 +1718,7 @@ void zSceneExit()
         for (unsigned short i = 0; i < s->num_ents; i++)
         {
             xBase* b = s->base[i];
-            xSndParentDied((unsigned int)b);
+            xSndParentDied((unsigned int)(UPtr)b);
             if (b == NULL)
             {
                 break;

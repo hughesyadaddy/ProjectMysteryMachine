@@ -8,7 +8,7 @@
 #include "zParEmitter.h"
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
 int sprintf(char* s, const char* format, ...);
 }
 

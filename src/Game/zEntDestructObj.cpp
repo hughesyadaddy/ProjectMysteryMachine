@@ -287,3 +287,12 @@ signed int zEntDestructObjEventCB(xBase* from, xBase* to, unsigned int toEvent, 
     }
     return 1;
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zEntDestructObj) == 0x100, "_zEntDestructObj x86 size");
+unsigned int zSceneRuntimeSize_DestructObj()
+{
+    return sizeof(_zEntDestructObj);
+}

@@ -3,8 +3,9 @@
 #include "xMemMgr.h"
 #include "xString.h"
 #include "rwtypes.h"
+#include "zPort64.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+extern "C" void* memset(void* dst, int c, __SIZE_TYPE__ n);
 
 class _xEnv;
 class _zVolume;
@@ -28,14 +29,19 @@ class RpLightHW
 {
 public:
     RwObject object;     // 0x0
-    unsigned char pad8[0x34 - 0x8];
+    void* lFrame[2];                // 0x8
+    void* sync;                     // 0x10
+    float radius;                   // 0x14
+    float color[4];                 // 0x18
+    float minusCosAngle;            // 0x28
+    void* worldSectorsInLight[2];   // 0x2C
     RwLLLink inWorld;    // 0x34
 };
 
 class RpWorldView
 {
 public:
-    unsigned char pad0[0x3C];
+    unsigned char pad0[sizeof(zRpWorldLightsHead)];
     RwLinkList directionalLightList; // 0x3C
 };
 
@@ -596,4 +602,13 @@ void zLightOn(_zLight* zl, signed int on)
     {
         zl->flags &= ~1;
     }
+}
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zLight) == 0x64, "_zLight x86 size");
+unsigned int zSceneRuntimeSize_Light()
+{
+    return sizeof(_zLight);
 }

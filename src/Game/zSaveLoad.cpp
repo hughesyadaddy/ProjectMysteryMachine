@@ -22,9 +22,9 @@ void xDebugUpdate();
 extern "C" {
 int sprintf(char* s, const char* format, ...);
 char* strcpy(char* dst, const char* src);
-char* strncpy(char* dst, const char* src, unsigned int n);
+char* strncpy(char* dst, const char* src, __SIZE_TYPE__ n);
 int strcmp(const char* a, const char* b);
-unsigned int strlen(const char* s);
+__SIZE_TYPE__ strlen(const char* s);
 unsigned int fn_800D8C14();
 // iSystem: ask for a reset to the IPL menu
 void fn_80016698(signed int toMenu);

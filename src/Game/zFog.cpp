@@ -94,3 +94,12 @@ signed int zFogEventCB(xBase* from, xBase* to, unsigned int toEvent, float* toPa
 void zFogUpdate(xBase* to, _xScene* sc, float dt)
 {
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zFog) == 0x14, "_zFog x86 size");
+unsigned int zSceneRuntimeSize_Fog()
+{
+    return sizeof(_zFog);
+}

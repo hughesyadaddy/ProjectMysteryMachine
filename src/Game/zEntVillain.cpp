@@ -25,6 +25,7 @@
 #include "xMovePoint.h"
 #include "xserializer.h"
 #include "zEnt.h"
+#include "zPort64.h"
 
 #ifdef PC_PORT
 // Recomp Achievements (pc/src/achievements.cpp): a boss's defeat is the death
@@ -1403,7 +1404,7 @@ public:
 
 
 
-extern "C" void* memset(void* dst, int val, unsigned long n);
+extern "C" void* memset(void* dst, int val, __SIZE_TYPE__ n);
 
 _zMovePoint* zMovePointFindNearest(signed int flags, _xVec3* pos, void* context,
                                    signed int (*cb)(void*, _xVec3*, _zMovePoint*));
@@ -1427,7 +1428,7 @@ void Shaggy5_WitchTransitions(xAnimTable* table);
 _tagLightning* zLightningAdd(_tagLightningAdd* add);
 void zLightningKill(_tagLightning* l);
 float xMat3x3LookVec(_xMat3x3* m, _xVec3* at);
-extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
+extern "C" void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 extern const _xVec3 g_Y3;
 extern const _xVec3 g_O3;
 extern const _xVec3 g_Z3;
@@ -4281,7 +4282,7 @@ static inline void VTAL_hitOutcome(st_zEntVillain* vil)
 en_ZVILLAIN_BUBBLE_RESPONSE zEntVillain_Bubble(st_zEntVillain* vil, _zEntBubble* bub)
 {
     st_STIMULUS_CONTEXT_DATA stimctxt = { ZVIL_STIM_GUMMED };
-    unsigned char kind = *((unsigned char*)bub + 0x15);
+    unsigned char kind = ((_xEnt*)(void*)bub)->subType;
 
     stimctxt.res_gods = 0;
     switch (kind)
@@ -7767,7 +7768,7 @@ static signed int VILN_std_trangoal(st_zEntVillain* vil, st_STIMULUS_CONTEXT_DAT
         case ZVIL_STIM_EXITGOAL:
             vil->goodattack = 0;
             VILN_std_tymrRand(vil, 20);
-            xSndStopChildren((unsigned int)vil + 3);
+            xSndStopChildren(ZSND_OWNER(vil) + 3);
             break;
         }
         break;
@@ -8680,9 +8681,10 @@ static signed int VILN_shark_sysevent(st_zEntVillain* vil, xBase* from, unsigned
 static signed int VILN_shark_notice(st_zEntVillain* vil, en_ZVIL_NOTICE note, st_STIMULUS_CONTEXT_DATA* resp)
 {
     // Widen the culling spheres so the shark is never culled.
-    *(float*)((char*)vil->model->Data + 0x38) = 10.0f;
-    *(float*)((char*)vil->model->Data + 0x28) = 10.0f;
-    *(float*)(*(char**)(*(char**)((char*)vil->model->Data + 0x18) + 0x68) + 0x10) = 10.0f;
+    zRpAtomicView* atomic = (zRpAtomicView*)vil->model->Data;
+    atomic->worldBoundingSphere[3] = 10.0f;
+    atomic->boundingSphere[3] = 10.0f;
+    ((zRpGeometryView*)atomic->geometry)->morphTarget->boundingSphere[3] = 10.0f;
     return VILN_cmn_notice(vil, note, resp);
 }
 
@@ -9360,7 +9362,7 @@ static signed int VILN_gang_aware(st_zEntVillain* vil, _xScene* scn, float dt, s
             if (vil->sfx_curTalk != (zSFX*)-1)
             {
                 xSceneID2Name(globals.sceneCur, vil->id);
-                xSceneID2Name(globals.sceneCur, **(unsigned int**)((char*)vil->sfx_curTalk + 0x10));
+                xSceneID2Name(globals.sceneCur, *(unsigned int*)((zSFXView*)vil->sfx_curTalk)->asset);
             }
             else
             {
@@ -9610,11 +9612,11 @@ static inline void VSND_startTalk(st_zEntVillain* vil, zSFX* sfx)
 {
     st_NPC_SOUND_PROPERTIES* sprop = NULL;
 
-    xSndStopChildren((unsigned int)vil + 2);
+    xSndStopChildren(ZSND_OWNER(vil) + 2);
     vil->sfx_curTalk = sfx;
     if (sfx)
     {
-        char* asset = *(char**)((char*)sfx + 0x10);
+        char* asset = (char*)((zSFXView*)sfx)->asset;
         if (asset && *(unsigned int*)asset)
         {
             signed int flg;
@@ -9627,7 +9629,7 @@ static inline void VSND_startTalk(st_zEntVillain* vil, zSFX* sfx)
                 vil->snd_queue[i].sndDirect = 0;
             }
             VSND_addQueueEntry(vil, (en_NPC_SOUND)0x8000, flg, g_npcTable[vil->asset->subtype].dst_noisy,
-                               sprop->tym_delayStart, -1.0f, 0, *(unsigned int*)(*(char**)((char*)sfx + 0x10) + 0x10));
+                               sprop->tym_delayStart, -1.0f, 0, *(unsigned int*)((char*)((zSFXView*)sfx)->asset + 0x10));
         }
     }
 }
@@ -9697,7 +9699,7 @@ static signed int VILN_gang_trangoal(st_zEntVillain* vil, st_STIMULUS_CONTEXT_DA
             vil->tmr_list[0] = VUTIL_jitter(tym);
             vil->tmr_list[ZVIL_TYMR_GENERIC] = 0.5f;
             sfx = stimctxt->talkSFX;
-            if ((signed int)sfx == -1)
+            if (sfx == (zSFX*)-1)
             {
                 // No scripted line: play a greeting, or a hint for the hint giver.
                 signed int snd = 0x30;
@@ -9733,7 +9735,7 @@ static signed int VILN_gang_trangoal(st_zEntVillain* vil, st_STIMULUS_CONTEXT_DA
         case ZVIL_STIM_EXITGOAL:
             if (vil->sfx_curTalk)
             {
-                xSndStopChildren((unsigned int)vil + 2);
+                xSndStopChildren(ZSND_OWNER(vil) + 2);
                 vil->sfx_curTalk = NULL;
             }
             break;
@@ -10917,7 +10919,7 @@ static signed int VILN_BBK_trangoal(st_zEntVillain* vil, st_STIMULUS_CONTEXT_DAT
             break;
         case ZVIL_STIM_EXITGOAL:
             VEFX_zapTheKnight(vil, 1);
-            xSndStopChildren((unsigned int)vil + 1);
+            xSndStopChildren(ZSND_OWNER(vil) + 1);
             break;
         }
         break;
@@ -11226,7 +11228,7 @@ static signed int VILN_BGG_aware(st_zEntVillain* vil, _xScene* scn, float dt, st
                 }
             }
         }
-        *((unsigned char*)sEmitGGVortexHurt + 0x18) |= 1;
+        sEmitGGVortexHurt->emit_flags |= 1;
         if (vil->tmr_list[ZVIL_TYMR_MINANIMPLAY] <= 0.0f && vil->tmr_list[22] <= 0.0f)
         {
             if (vil->hitpts < 1)
@@ -11237,7 +11239,7 @@ static signed int VILN_BGG_aware(st_zEntVillain* vil, _xScene* scn, float dt, st
             {
                 VILN_tran(resp, 4, 3);
             }
-            *((unsigned char*)sEmitGGVortexHurt + 0x18) &= ~1;
+            sEmitGGVortexHurt->emit_flags &= ~1;
         }
         break;
     case 32:
@@ -11496,7 +11498,7 @@ static signed int VILN_BGG_trangoal(st_zEntVillain* vil, st_STIMULUS_CONTEXT_DAT
             vil->anim_loopmult = 0.97f;
             vil->vhf->pickanim(vil, (en_BEHAVIOUR_GOAL)6, (en_ZVIL_GOAL_SPOT)0);
             vil->tgt_stat = 0;
-            if ((unsigned int)vil->nav_next == 0U) {
+            if (vil->nav_next == NULL) {
                 vil->need_navpt = 1;
             }
             break;
@@ -11772,7 +11774,7 @@ static signed int VILN_BRB_notice(st_zEntVillain* vil, en_ZVIL_NOTICE note, st_S
 
             if (dx * dx + dz * dz < 30.0f)
             {
-                if (!(*((unsigned char*)sEmitRBFlames + 0x18) & 1))
+                if (!(sEmitRBFlames->emit_flags & 1))
                 {
                     VILN_BRB_flamesnd(0x18, 1);
                     tmr_flames = 3.0f;
@@ -11781,7 +11783,7 @@ static signed int VILN_BRB_notice(st_zEntVillain* vil, en_ZVIL_NOTICE note, st_S
             else
             {
                 tmr_flames -= 0.033333335f;
-                if (tmr_flames <= 0.0f && (*((unsigned char*)sEmitRBFlames + 0x18) & 1))
+                if (tmr_flames <= 0.0f && (sEmitRBFlames->emit_flags & 1))
                 {
                     VILN_BRB_flamesnd(0x13, 0);
                 }
@@ -11834,11 +11836,11 @@ static inline void VILN_BRB_flamesnd(unsigned int evt, signed int on)
     zEntEvent((xBase*)zSceneFindObject(xStrHash("FIREBALL_LOOP_SFX")), evt);
     if (on)
     {
-        *((unsigned char*)sEmitRBFlames + 0x18) |= 1;
+        sEmitRBFlames->emit_flags |= 1;
     }
     else
     {
-        *((unsigned char*)sEmitRBFlames + 0x18) &= ~1;
+        sEmitRBFlames->emit_flags &= ~1;
     }
 }
 
@@ -12180,7 +12182,7 @@ static signed int VILN_BRB_trangoal(st_zEntVillain* vil, st_STIMULUS_CONTEXT_DAT
             vil->anim_loopmult = 0.97f;
             vil->vhf->pickanim(vil, (en_BEHAVIOUR_GOAL)6, (en_ZVIL_GOAL_SPOT)0);
             vil->tgt_stat = 0;
-            if ((unsigned int)vil->nav_next == 0U) {
+            if (vil->nav_next == NULL) {
                 vil->need_navpt = 1;
             }
             break;
@@ -12212,7 +12214,7 @@ static signed int VILN_BRB_trangoal(st_zEntVillain* vil, st_STIMULUS_CONTEXT_DAT
             g_rbsword[0].mdl_animsword->Flags = (unsigned short)(g_rbsword[0].mdl_animsword->Flags | 1);
             g_rbsword[0].model->Flags = (unsigned short)(g_rbsword[0].model->Flags & 0xFFFE);
             g_rbsword[0].flg_stat &= 0xFFFFFFFB;
-            xSndStopChildren((unsigned int)&g_rbsword[0]);
+            xSndStopChildren(ZSND_OWNER(&g_rbsword[0]));
             break;
         }
         break;
@@ -16260,7 +16262,7 @@ static signed int VWEP_prjOwnerNotify(zEntProjectile* prj, en_PROJECTILE_EVENT e
         rc = 1;
         break;
     case ZPRJ_EVNT_INFLIGHT:
-        if (dosnd && !iSndIsPlaying(0, (unsigned int)prj))
+        if (dosnd && !iSndIsPlaying(0, ZSND_OWNER(prj)))
         {
             VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_FLIGHT);
         }
@@ -16269,7 +16271,7 @@ static signed int VWEP_prjOwnerNotify(zEntProjectile* prj, en_PROJECTILE_EVENT e
     case ZPRJ_EVNT_DETONATE:
         if (dosnd)
         {
-            xSndStopChildren((unsigned int)prj);
+            xSndStopChildren(ZSND_OWNER(prj));
             VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_SPLAT);
         }
         rc = 1;
@@ -16277,14 +16279,14 @@ static signed int VWEP_prjOwnerNotify(zEntProjectile* prj, en_PROJECTILE_EVENT e
     case ZPRJ_EVNT_TRANSTATE:
         if (prj->state != 2)
         {
-            xSndStopChildren((unsigned int)prj);
+            xSndStopChildren(ZSND_OWNER(prj));
         }
         rc = 1;
         break;
     case ZPRJ_EVNT_ABORT:
     case ZPRJ_EVNT_SELFDESTRUCT:
     case ZPRJ_EVNT_DEATH:
-        xSndStopChildren((unsigned int)prj);
+        xSndStopChildren(ZSND_OWNER(prj));
         if (vil->prj_reserved == prj)
         {
             vil->prj_reserved = NULL;
@@ -16754,17 +16756,17 @@ static signed int VPRJ_BBK_notify(zEntProjectile* prj, en_PROJECTILE_EVENT event
         VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_LAUNCH);
         break;
     case ZPRJ_EVNT_INFLIGHT:
-        if (!iSndIsPlaying(0, (unsigned int)prj))
+        if (!iSndIsPlaying(0, ZSND_OWNER(prj)))
         {
             VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_FLIGHT);
         }
         break;
     case ZPRJ_EVNT_STARTRESTING:
-        xSndStopChildren((unsigned int)prj);
+        xSndStopChildren(ZSND_OWNER(prj));
         VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_SPLAT);
         xSndPlay3D(xStrHash("bk_shock"), 1.0f, 0.0f, 0x80, 0x202, prj, 25.0f);
     case ZPRJ_EVNT_ATREST:
-        if (!iSndIsPlaying(0, (unsigned int)prj))
+        if (!iSndIsPlaying(0, ZSND_OWNER(prj)))
         {
             xSndPlay3D(xStrHash("bk_shock"), 1.0f, 0.0f, 0x80, 0x202, prj, 25.0f);
         }
@@ -16777,7 +16779,7 @@ static signed int VPRJ_BBK_notify(zEntProjectile* prj, en_PROJECTILE_EVENT event
     case ZPRJ_EVNT_DEATH:
         if (prj->state != 2)
         {
-            xSndStopChildren((unsigned int)prj);
+            xSndStopChildren(ZSND_OWNER(prj));
         }
         break;
     }
@@ -16998,19 +17000,19 @@ static signed int VPRJ_BGG_notify(zEntProjectile* prj, en_PROJECTILE_EVENT event
         VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_LAUNCH);
         break;
     case ZPRJ_EVNT_INFLIGHT:
-        if (!iSndIsPlaying(0, (unsigned int)prj))
+        if (!iSndIsPlaying(0, ZSND_OWNER(prj)))
         {
             VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_FLIGHT);
         }
         break;
     case ZPRJ_EVNT_DETONATE:
-        if (!iSndIsPlaying(0, (unsigned int)prj))
+        if (!iSndIsPlaying(0, ZSND_OWNER(prj)))
         {
             VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_EXPLODE);
         }
         break;
     case (en_PROJECTILE_EVENT)0x10:
-        if (!iSndIsPlaying(0, (unsigned int)prj))
+        if (!iSndIsPlaying(0, ZSND_OWNER(prj)))
         {
             VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_SPLAT);
         }
@@ -17021,7 +17023,7 @@ static signed int VPRJ_BGG_notify(zEntProjectile* prj, en_PROJECTILE_EVENT event
     case ZPRJ_EVNT_DEATH:
         if (prj->state != 2)
         {
-            xSndStopChildren((unsigned int)prj);
+            xSndStopChildren(ZSND_OWNER(prj));
         }
         break;
     }
@@ -17420,7 +17422,7 @@ static signed int VPRJ_BMM_notify(zEntProjectile* prj, en_PROJECTILE_EVENT event
         VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_LAUNCH);
         break;
     case ZPRJ_EVNT_INFLIGHT:
-        if (!iSndIsPlaying(0, (unsigned int)prj))
+        if (!iSndIsPlaying(0, ZSND_OWNER(prj)))
         {
             VPRJ_prjsound(vil, prj, VSND_TYP_PRJ_FLIGHT);
         }
@@ -17429,7 +17431,7 @@ static signed int VPRJ_BMM_notify(zEntProjectile* prj, en_PROJECTILE_EVENT event
     {
         unsigned int aid;
 
-        xSndStopChildren((unsigned int)prj);
+        xSndStopChildren(ZSND_OWNER(prj));
         aid = VSND_select_sound(vil, VSND_TYP_PRJ_SPLAT);
         if (aid)
         {
@@ -17446,7 +17448,7 @@ static signed int VPRJ_BMM_notify(zEntProjectile* prj, en_PROJECTILE_EVENT event
     case ZPRJ_EVNT_DEATH:
         if (prj->state != 2)
         {
-            xSndStopChildren((unsigned int)prj);
+            xSndStopChildren(ZSND_OWNER(prj));
         }
         break;
     }
@@ -17742,7 +17744,7 @@ static inline void VWEP_rbs_spin(st_REDBEARD_SWORD* rbs, float dt)
     xEntMotionToMatrix(rbs, rbs->frame);
     xEntEndUpdate(rbs, globals.sceneCur, dt);
 
-    if (!iSndIsPlaying(0, (unsigned int)rbs))
+    if (!iSndIsPlaying(0, ZSND_OWNER(rbs)))
     {
         snd = VSND_select_sound(rbs->rbvil, VSND_TYP_PRJ_FLIGHT);
         if (snd)
@@ -20210,6 +20212,7 @@ static unsigned int VSND_goPlay(st_zEntVillain* vil, en_NPC_SOUND sndEvent, unsi
     float vol;
     unsigned int xsid = 0;
     unsigned int owner;
+    UPtr owner_ptr; // owner pointer with the channel in the low bits
     unsigned int priority;
     unsigned int aid_toplay;
 
@@ -20266,14 +20269,15 @@ static unsigned int VSND_goPlay(st_zEntVillain* vil, en_NPC_SOUND sndEvent, unsi
         vol *= 0.5f;
     }
 
-    owner = (unsigned int)vil + (flg_vsnd & 3);
+    owner_ptr = (UPtr)vil + (flg_vsnd & 3);
+    owner = (unsigned int)owner_ptr;
     if (aid_toplay && (flg_vsnd & 0x200))
     {
         xsid = xSndPlay(aid_toplay, vol, vol, 0.0f, priority, 0x202, owner);
     }
     else if (aid_toplay)
     {
-        xsid = xSndPlay3D(aid_toplay, 0.5f * vol, 0.0f, priority, 0x202, (_xEnt*)owner, dist);
+        xsid = xSndPlay3D(aid_toplay, 0.5f * vol, 0.0f, priority, 0x202, (_xEnt*)owner_ptr, dist);
     }
 
     return xsid;
@@ -20287,7 +20291,7 @@ static inline float VUTIL_jitter(float tym)
 
 static inline signed int VSND_isPlaying(st_zEntVillain* vil, signed int channel)
 {
-    return iSndIsPlaying(0, (unsigned int)vil + channel);
+    return iSndIsPlaying(0, ZSND_OWNER(vil) + channel);
 }
 
 // Movement helpers shared by the calcmove handlers (out-of-line on PS2,

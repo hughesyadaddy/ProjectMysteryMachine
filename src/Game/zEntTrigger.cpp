@@ -179,3 +179,12 @@ void zEntTriggerLoad(zEntTrigger* ent, xSerial* s)
 {
     zEntLoad(ent, s);
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(zEntTrigger) == 0xEC, "zEntTrigger x86 size");
+unsigned int zSceneRuntimeSize_Trig()
+{
+    return sizeof(zEntTrigger);
+}

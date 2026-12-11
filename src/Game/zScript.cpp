@@ -156,3 +156,12 @@ void zScriptUpdate(xBase* to, _xScene*, float dt)
         }
     }
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zScript) == 0x1C, "_zScript x86 size");
+unsigned int zSceneRuntimeSize_Script()
+{
+    return sizeof(_zScript);
+}
