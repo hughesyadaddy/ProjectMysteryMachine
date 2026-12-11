@@ -1,0 +1,146 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The Quest 3 app: SDL2's Java half (SDLActivity), one small activity of our
+// own (GameActivity: storage + lifecycle for questvr), and the game itself as
+// libscooby.so, built by src/main/cpp/CMakeLists.txt from the same sources as
+// the PC build. See android/README.md.
+//
+// Properties (gradlew -P<name>=<value>), each also readable from the
+// environment variable in brackets:
+//
+//   scooby.sdl       SDL2 source tree [SCOOBY_SDL2_SRC]. Default: SDL2
+//                    2.32.10, downloaded once into android/build-deps.
+//   scooby.ffmpeg    FFmpeg prefix from android/tools/build_ffmpeg.sh, laid
+//                    out <dir>/<abi>/include and lib [SCOOBY_FFMPEG_ANDROID].
+//                    Default android/build-deps/ffmpeg if it exists. Without
+//                    it the movies are skipped (PC_NO_FFMPEG).
+//   scooby.qvrAndroid
+//                    folder holding questvr's qvr_android.h, e.g.
+//                    H:/questvr-work/android [SCOOBY_QVR_ANDROID].
+//   scooby.questvr   questvr Android install prefix (include/, lib/<abi>/
+//                    libquestvr.so) [SCOOBY_QUESTVR_ANDROID]. Without it the
+//                    APK runs flat; platform_android binds questvr weakly.
+//   scooby.target    game (default): the whole game. shell: libscooby.so from
+//                    only the Android shell's own files (platform_android,
+//                    main, audio_sdl, fmv, rw_engine, gc_lowmem, fpcheck),
+//                    linked with undefined symbols allowed: the check that
+//                    can run before the 64-bit shards (S1-S5) have landed.
+//                    It packages but does not run.
+//   scooby.abis      default arm64-v8a (the Quest is arm64 only).
+
+def prop = { String name, String env, def dflt ->
+    def v = project.findProperty(name) ?: System.getenv(env)
+    return v ? v.toString() : dflt
+}
+def depsDir = new File(rootDir, 'build-deps')
+
+// ---- SDL2 source (C half built by CMake, Java half compiled here) ----------
+def sdlVersion = '2.32.10'
+def sdlSha256 = '5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165'
+def sdlDir = file(prop('scooby.sdl', 'SCOOBY_SDL2_SRC', new File(depsDir, "SDL2-${sdlVersion}").path))
+if (!new File(sdlDir, 'CMakeLists.txt').isFile()) {
+    if (project.findProperty('scooby.sdl') || System.getenv('SCOOBY_SDL2_SRC')) {
+        throw new GradleException("scooby.sdl: ${sdlDir} is not an SDL2 source tree")
+    }
+    depsDir.mkdirs()
+    def tgz = new File(depsDir, "SDL2-${sdlVersion}.tar.gz")
+    if (!tgz.isFile()) {
+        logger.lifecycle("Downloading SDL2 ${sdlVersion} source to ${tgz}")
+        ant.get(src: "https://github.com/libsdl-org/SDL/releases/download/release-${sdlVersion}/SDL2-${sdlVersion}.tar.gz",
+                dest: tgz)
+    }
+    def digest = java.security.MessageDigest.getInstance('SHA-256').digest(tgz.bytes).encodeHex().toString()
+    if (digest != sdlSha256) {
+        tgz.delete()
+        throw new GradleException("SDL2-${sdlVersion}.tar.gz: SHA-256 ${digest}, expected ${sdlSha256}")
+    }
+    copy { from tarTree(resources.gzip(tgz)); into depsDir }
+}
+def sdlJava = new File(sdlDir, 'android-project/app/src/main/java')
+
+def abis = prop('scooby.abis', 'SCOOBY_ABIS', 'arm64-v8a').split(',').collect { it.trim() }.findAll { it }
+def ffmpegDefault = new File(depsDir, 'ffmpeg')
+def ffmpeg = prop('scooby.ffmpeg', 'SCOOBY_FFMPEG_ANDROID', ffmpegDefault.isDirectory() ? ffmpegDefault.path : '')
+def qvrAndroid = prop('scooby.qvrAndroid', 'SCOOBY_QVR_ANDROID', '')
+def questvr = prop('scooby.questvr', 'SCOOBY_QUESTVR_ANDROID', '')
+def target = prop('scooby.target', 'SCOOBY_TARGET', 'game')
+if (!(target in ['game', 'shell'])) {
+    throw new GradleException("scooby.target must be game or shell, not '${target}'")
+}
+def slash = { String p -> p.replace('\\', '/') }
+
+android {
+    namespace 'com.lokey.scoobyvr'
+    compileSdk 36
+    buildToolsVersion '36.1.0'
+    ndkVersion '29.0.14206865'
+
+    defaultConfig {
+        applicationId 'com.lokey.scoobyvr'
+        // Quest 3 runs Horizon OS on Android 12L+ (API 32); Meta's store wants
+        // targetSdk 32 for VR apps. 29 is the floor questvr's Android
+        // backend supports (qvr_android.h).
+        minSdk 29
+        targetSdk 32
+        versionCode 1
+        versionName '0.1.0-quest'
+        ndk { abiFilters(*abis) }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_shared',
+                        '-DANDROID_PLATFORM=android-29',
+                        "-DSCOOBY_SDL2_SRC=${slash(sdlDir.path)}",
+                        "-DSCOOBY_FFMPEG_DIR=${slash(ffmpeg)}",
+                        "-DSCOOBY_QVR_ANDROID_DIR=${slash(qvrAndroid)}",
+                        "-DSCOOBY_QUESTVR_DIR=${slash(questvr)}",
+                        "-DSCOOBY_TARGET=${target}"
+                targets 'scooby'
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += [sdlJava]
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version project.findProperty('scooby.cmake') ?: '3.22.1'
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            jniDebuggable true
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug // sideload builds; sign properly for a store
+        }
+    }
+
+    // Keep native libraries uncompressed + extracted (android:extractNativeLibs
+    // semantics), so the large libscooby.so loads straight from disk and
+    // addr2line/simpleperf see the real file.
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            keepDebugSymbols += ['**/*.so']
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

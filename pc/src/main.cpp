@@ -6,9 +6,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include <float.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#include <errno.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <ucontext.h>
+#include <unistd.h>
+#include <unwind.h>
+#endif
 #include <thread>
 #include "pc_platform.h"
+#ifdef __ANDROID__
+#include "platform_android.h"
+#endif
 
 void scooby_main();
 void pc_map_gc_memory();
@@ -35,6 +49,7 @@ extern "C" void pc_stub_hit(const char* name)
 
 extern "C" void pc_fptrap();
 
+#ifdef _WIN32
 // Logs and crash reports live in %APPDATA%\ProjectMysteryMachine\logs, not
 // beside the executable: the release build is a GUI program, so it has no
 // console to read, and it may sit in a folder the player cannot write to.
@@ -259,13 +274,237 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS* ep)
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#else // !_WIN32: Android (Quest 3) and other POSIX hosts
+
+// Logs and crash reports: PC_LOG_DIR, else on Android <storage root>/logs
+// (adb pull /sdcard/Android/data/com.lokey.scoobyvr/files/logs), else
+// $XDG_DATA_HOME or ~/.local/share/ProjectMysteryMachine/logs.
+static const char* log_directory()
+{
+    static char dir[1024];
+    if (!dir[0])
+    {
+        const char* over = getenv("PC_LOG_DIR");
+        if (over && over[0])
+        {
+            snprintf(dir, sizeof(dir), "%s", over);
+        }
+        else
+        {
+#ifdef __ANDROID__
+            snprintf(dir, sizeof(dir), "%s", pc_android_log_dir());
+#else
+            const char* xdg = getenv("XDG_DATA_HOME");
+            const char* home = getenv("HOME");
+            if (xdg && xdg[0])
+                snprintf(dir, sizeof(dir), "%s/ProjectMysteryMachine/logs", xdg);
+            else
+                snprintf(dir, sizeof(dir), "%s/.local/share/ProjectMysteryMachine/logs", home ? home : ".");
+#endif
+        }
+    }
+    return dir;
+}
+
+static void ensure_directory(const char* path)
+{
+    char tmp[1024];
+    snprintf(tmp, sizeof(tmp), "%s", path);
+    for (char* p = tmp + 1; *p; p++)
+    {
+        if (*p == '/')
+        {
+            *p = 0;
+            mkdir(tmp, 0775);
+            *p = '/';
+        }
+    }
+    mkdir(tmp, 0775);
+}
+
+// The module the PC code lives in (libscooby.so on Android).
+static const char* own_module()
+{
+    static char name[1024];
+    if (!name[0])
+    {
+        Dl_info di;
+        if (dladdr((void*)&own_module, &di) && di.dli_fname)
+            snprintf(name, sizeof(name), "%s", di.dli_fname);
+        else
+            snprintf(name, sizeof(name), "?");
+    }
+    return name;
+}
+
+// Same rotation as on Windows: past 2 MB the old log becomes scooby.1.log.
+static void pc_log_init()
+{
+    const char* dir = log_directory();
+    ensure_directory(dir);
+    char path[1100], old[1100];
+    snprintf(path, sizeof(path), "%s/scooby.log", dir);
+    snprintf(old, sizeof(old), "%s/scooby.1.log", dir);
+    struct stat st;
+    if (stat(path, &st) == 0 && (unsigned long long)st.st_size > 2ull * 1024 * 1024)
+    {
+        unlink(old);
+        rename(path, old);
+    }
+    pc_log_stream = fopen(path, "a");
+    if (!pc_log_stream)
+    {
+        return;
+    }
+    time_t now = time(NULL);
+    struct tm t;
+    localtime_r(&now, &t);
+    fprintf(pc_log_stream, "--- Project: Mystery Machine %04d-%02d-%02d %02d:%02d:%02d ---\n", t.tm_year + 1900,
+            t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+    fprintf(pc_log_stream, "exe: %s\n", own_module());
+    fflush(pc_log_stream);
+}
+
+// Crash reports: signal, fault address and an unwound stack as module+offset
+// (`llvm-addr2line -f -C -e libscooby.so <offset>` names it). Best effort: it
+// runs in the signal handler, on its own stack.
+struct PcUnwind
+{
+    FILE* o;
+    int n;
+};
+
+static void log_frame(FILE* o, uintptr_t addr)
+{
+    Dl_info di;
+    if (addr && dladdr((void*)addr, &di) && di.dli_fname)
+    {
+        const char* file = strrchr(di.dli_fname, '/');
+        fprintf(o, "  %016llx  %s+0x%llx", (unsigned long long)addr, file ? file + 1 : di.dli_fname,
+                (unsigned long long)(addr - (uintptr_t)di.dli_fbase));
+        if (di.dli_sname)
+            fprintf(o, "  (%s)", di.dli_sname);
+        fputc('\n', o);
+    }
+    else
+    {
+        fprintf(o, "  %016llx\n", (unsigned long long)addr);
+    }
+}
+
+static _Unwind_Reason_Code unwind_frame(struct _Unwind_Context* ctx, void* arg)
+{
+    PcUnwind* u = (PcUnwind*)arg;
+    uintptr_t ip = (uintptr_t)_Unwind_GetIP(ctx);
+    if (ip)
+    {
+        log_frame(u->o, ip);
+    }
+    return ++u->n < 48 ? _URC_NO_REASON : _URC_END_OF_STACK;
+}
+
+static const char* signal_name(int sig)
+{
+    switch (sig)
+    {
+    case SIGSEGV: return "segmentation fault";
+    case SIGBUS: return "bus error";
+    case SIGFPE: return "floating-point exception";
+    case SIGILL: return "illegal instruction";
+    case SIGABRT: return "abort";
+    case SIGTRAP: return "trap";
+    default: return "unknown";
+    }
+}
+
+static void crash_signal(int sig, siginfo_t* si, void* uc)
+{
+    static volatile sig_atomic_t inCrash;
+    if (!inCrash)
+    {
+        inCrash = 1;
+        time_t now = time(NULL);
+        struct tm t;
+        localtime_r(&now, &t);
+        char path[1200];
+        snprintf(path, sizeof(path), "%s/crash-%04d%02d%02d-%02d%02d%02d.log", log_directory(), t.tm_year + 1900,
+                 t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+        if (pc_log_stream)
+        {
+            fflush(pc_log_stream);
+        }
+        FILE* f = fopen(path, "w");
+        FILE* outs[2] = { stderr, f };
+        uintptr_t pc = 0;
+#if defined(__aarch64__)
+        pc = (uintptr_t)((ucontext_t*)uc)->uc_mcontext.pc;
+#elif defined(__x86_64__)
+        pc = (uintptr_t)((ucontext_t*)uc)->uc_mcontext.gregs[REG_RIP];
+#endif
+        for (FILE* o : outs)
+        {
+            if (!o)
+                continue;
+            fprintf(o, "Project: Mystery Machine crashed %04d-%02d-%02d %02d:%02d:%02d\n", t.tm_year + 1900,
+                    t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+            fprintf(o, "signal %d (%s) code %d at %016llx, address %016llx\n", sig, signal_name(sig),
+                    si ? si->si_code : 0, (unsigned long long)pc,
+                    (unsigned long long)(uintptr_t)(si ? si->si_addr : 0));
+            log_frame(o, pc);
+#if defined(__aarch64__)
+            const mcontext_t& m = ((ucontext_t*)uc)->uc_mcontext;
+            fprintf(o, "registers: x0 %016llx x1 %016llx x2 %016llx x3 %016llx\n", (unsigned long long)m.regs[0],
+                    (unsigned long long)m.regs[1], (unsigned long long)m.regs[2], (unsigned long long)m.regs[3]);
+            fprintf(o, "           fp %016llx lr %016llx sp %016llx\n", (unsigned long long)m.regs[29],
+                    (unsigned long long)m.regs[30], (unsigned long long)m.sp);
+#endif
+            fprintf(o, "session log: %s/scooby.log\n", log_directory());
+            fprintf(o, "stack:\n");
+            PcUnwind u = { o, 0 };
+            _Unwind_Backtrace(unwind_frame, &u);
+        }
+        if (f)
+        {
+            fclose(f);
+        }
+    }
+    // Chain to the default action (Android's debuggerd writes its tombstone).
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void install_crash_handler()
+{
+    static char altstack[64 * 1024];
+    stack_t ss;
+    memset(&ss, 0, sizeof(ss));
+    ss.ss_sp = altstack;
+    ss.ss_size = sizeof(altstack);
+    sigaltstack(&ss, NULL);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = crash_signal;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
+    sigemptyset(&sa.sa_mask);
+    const int sigs[] = { SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTRAP };
+    for (int s : sigs)
+    {
+        sigaction(s, &sa, NULL);
+    }
+}
+#endif // _WIN32
 
 extern "C" const char* pc_base_path()
 {
     static char* base;
     if (!base)
     {
+#ifdef __ANDROID__
+        // SDL2 has no base path on Android: the storage root (adb push target).
+        base = SDL_strdup(pc_android_base_path());
+#else
         base = SDL_GetBasePath();
+#endif
         if (!base)
         {
             base = SDL_strdup("");
@@ -276,7 +515,11 @@ extern "C" const char* pc_base_path()
 
 extern "C" void pc_mkdir(const char* path)
 {
+#ifdef _WIN32
     CreateDirectoryA(path, NULL);
+#else
+    mkdir(path, 0775);
+#endif
 }
 
 extern "C" void pc_thread_start(void (*fn)(void), const char* name)
@@ -344,6 +587,7 @@ void pc_events_pump()
     }
 }
 
+#ifdef _WIN32
 // Logs each code address that performs an invalid x87 operation (NaN creation
 // or a stack overflow), once, then lets execution continue.
 static LONG CALLBACK fp_trap_handler(EXCEPTION_POINTERS* ep)
@@ -387,8 +631,26 @@ extern "C" void pc_fptrap()
     _clearfp();
     _controlfp(_controlfp(0, 0) & ~_EM_INVALID, _MCW_EM);
 }
+#else
+// x87 exception trapping is a Windows/x86 debug aid; arm64 has no FP traps.
+extern "C" void pc_fptrap()
+{
+    static bool told;
+    if (!told)
+    {
+        told = true;
+        fprintf(stderr, "[fptrap] not available on this platform\n");
+    }
+}
+#endif
 
+#ifdef __ANDROID__
+// Android: SDL's Java half (SDLActivity, android/app) loads libscooby.so and
+// calls SDL_main on its own JNI-attached thread.
+extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** argv)
+#else
 int main(int argc, char** argv)
+#endif
 {
     // --vr: VR mode (opt-in; [vr] enabled = 1 does the same).
     for (int i = 1; i < argc; i++)
@@ -402,6 +664,10 @@ int main(int argc, char** argv)
             pc_vr_request(0); // scooby_vr.exe without VR
         }
     }
+#ifdef __ANDROID__
+    // Storage root, logcat, questvr's qvr_android_init_ex (platform_android.cpp).
+    pc_android_init();
+#endif
     pc_log_init();
     // Recomp Achievements: opens the launcher's channel if there is one.
     pc_achievements_init();
@@ -412,7 +678,11 @@ int main(int argc, char** argv)
         return 1;
     }
     setvbuf(stderr, NULL, _IONBF, 0);
+#ifdef _WIN32
     SetUnhandledExceptionFilter(crash_handler);
+#else
+    install_crash_handler();
+#endif
     pc_map_gc_memory();
     scooby_main();
     SDL_Quit();

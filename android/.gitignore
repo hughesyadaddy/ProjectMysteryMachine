@@ -1,0 +1,10 @@
+# Gradle / Android Studio output
+.gradle/
+build/
+app/build/
+app/.cxx/
+.idea/
+*.iml
+local.properties
+# Fetched or built dependencies (SDL2 source, FFmpeg): see README.md
+build-deps/
