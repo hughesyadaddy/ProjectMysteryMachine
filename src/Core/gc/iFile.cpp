@@ -50,6 +50,9 @@ public:
     tag_iFile ps;     // 0x10
 };
 
+// The other TUs mirror this class; they size themselves from these.
+typedef char ifile_xfile_size[(sizeof(tag_xFile) == RW_P(0xFC, 0x118)) ? 1 : -1] __attribute__((unused));
+
 typedef void (*DVDCallback)(long result, DVDFileInfo* fileInfo);
 
 extern "C" {

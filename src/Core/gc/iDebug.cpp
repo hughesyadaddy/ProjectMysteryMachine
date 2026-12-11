@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "iTime.h"
 #include "xMemMgr.h"
 
@@ -18,13 +19,14 @@ float iTimeDiffSec(iTime t0, iTime t1);
 class RwRaster
 {
 public:
-    unsigned char pad0[0x4];
+    void* parent;            // 0x0
     unsigned char* cpPixels; // 0x4
-    unsigned char pad8[0x4];
+    void* palette;           // 0x8
     signed int width;  // 0xC
     signed int height; // 0x10
     signed int depth;  // 0x14
 };
+RW_ASSERT_OFF(RwRaster, depth, 0x14, 0x20);
 
 class RwImage
 {
@@ -36,9 +38,10 @@ public:
 class RwCamera
 {
 public:
-    unsigned char pad0[0x60];
+    unsigned char pad0[RW_P(0x60, 0x80)];
     RwRaster* frameBuffer; // 0x60
 };
+RW_ASSERT_OFF(RwCamera, frameBuffer, 0x60, 0x80);
 
 class RwGlobals
 {
@@ -94,8 +97,10 @@ public:
 class tag_xFile
 {
 public:
-    unsigned char pad[0xFC];
+    unsigned char pad[RW_P(0xFC, 0x118)]; // iFile.cpp tag_xFile
 };
+
+typedef char idebug_xfile_size[(sizeof(tag_xFile) == RW_P(0xFC, 0x118)) ? 1 : -1] __attribute__((unused));
 
 unsigned int gScreenDump;
 static signed int sDumpFileNumber;

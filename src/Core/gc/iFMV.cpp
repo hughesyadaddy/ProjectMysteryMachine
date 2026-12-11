@@ -35,7 +35,7 @@ typedef RAD3DIMAGE* HRAD3DIMAGE;
 class DVDCommandBlock
 {
 public:
-    unsigned char pad0[0x30];
+    unsigned char pad0[RW_P(0x30, 0x48)]; // DVDCommandBlock (iFile.cpp)
 };
 
 class DVDFileInfo
@@ -57,6 +57,8 @@ public:
     DVDFileInfo fileInfo; // 0x98
     unsigned char padD4[0x2C];
 };
+
+typedef char ifmv_xfile_size[(sizeof(tag_xFile) >= RW_P(0xFC, 0x118)) ? 1 : -1] __attribute__((unused));
 
 class iTRCDisk
 {

@@ -20,10 +20,13 @@ class xModelInstance;
 void iBoxInitBoundVec(_xBox* b, const _xVec3* v);
 void iBoxBoundVec(_xBox* o, const _xBox* b, const _xVec3* v);
 
+// Views of the pc/rw objects (pc/rw/rwcore.h pins both ABIs with RW_ASSERT_LAYOUT) and of
+// xModelInstance (src/Core/x/xAnim.cpp; natural layout): "32-bit value, 64-bit value".
+#define LO_P(a32, a64) (sizeof(void*) == 8 ? (a64) : (a32))
 struct PcMorphTarget { void* parentGeom; float sphere[4]; _xVec3* verts; _xVec3* normals; };
-struct PcGeometryView { unsigned char pad[0x14]; int numVertices; int numMorphTargets; unsigned char pad2[0x68 - 0x1C]; PcMorphTarget* morphTarget; };
-struct PcAtomicView { unsigned char pad[0x18]; PcGeometryView* geometry; };
-struct PcModelView { unsigned char pad[0x10]; PcAtomicView* Data; unsigned char pad2[0x20 - 0x14]; float* Mat; };
+struct PcGeometryView { unsigned char pad[LO_P(0x14, 0x1C)]; int numVertices; int numMorphTargets; unsigned char pad2[LO_P(0x68, 0xA8) - LO_P(0x1C, 0x24)]; PcMorphTarget* morphTarget; };
+struct PcAtomicView { unsigned char pad[LO_P(0x18, 0x30)]; PcGeometryView* geometry; };
+struct PcModelView { unsigned char pad[LO_P(0x10, 0x20)]; PcAtomicView* Data; unsigned char pad2[LO_P(0x20, 0x40) - LO_P(0x14, 0x28)]; float* Mat; };
 
 // Box around the model's vertices in model space.
 extern "C" void fn_80007738(void* bound, xModelInstance* model);
@@ -76,6 +79,10 @@ extern unsigned char globals[];
 // scene, as if the player walked into it. Logs the scene's portals.
 extern "C" void pc_debug_portal(int index)
 {
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+    pc_log("[portal] PC_PORTAL reads GameCube-layout globals; not available on 64-bit");
+    return;
+#endif
     unsigned char* scene = *(unsigned char**)(globals + 0xB64);
     if (!scene)
     {
@@ -123,6 +130,10 @@ extern "C" int pc_world_max_window_base(RpWorld* w);
 
 extern "C" void pc_debug_surfaces()
 {
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+    pc_log("[surf] PC_SURFDUMP reads GameCube-layout objects; not available on 64-bit");
+    return;
+#endif
     RpWorld* w = pc_current_world();
     if (!w)
     {

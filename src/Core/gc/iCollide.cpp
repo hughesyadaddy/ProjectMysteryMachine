@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xMath.h"
 #include "xMath3.h"
 #include "xCollide.h"
@@ -910,26 +911,30 @@ unsigned int iRayHitsModel(const _xRay3* r, const xModelInstance* m, _xCollis* c
 class RpMorphTarget
 {
 public:
-    unsigned char pad0[0x14];
+    unsigned char pad0[RW_P(0x14, 0x18)];
     _xVec3* verts; // 0x14
 };
+RW_ASSERT_OFF(RpMorphTarget, verts, 0x14, 0x18);
 
 class RpGeometry
 {
 public:
-    unsigned char pad0[0x14];
+    unsigned char pad0[RW_P(0x14, 0x1C)];
     signed int numVertices;     // 0x14
     signed int numMorphTargets; // 0x18
-    unsigned char pad1C[0x68 - 0x1C];
+    unsigned char pad1C[RW_P(0x68 - 0x1C, 0xA8 - 0x24)];
     RpMorphTarget* morphTarget; // 0x68
 };
+RW_ASSERT_OFF(RpGeometry, numMorphTargets, 0x18, 0x20);
+RW_ASSERT_OFF(RpGeometry, morphTarget, 0x68, 0xA8);
 
 class RpAtomicGeometryView
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[RW_P(0x18, 0x30)];
     RpGeometry* geometry; // 0x18
 };
+RW_ASSERT_OFF(RpAtomicGeometryView, geometry, 0x18, 0x30);
 
 void iBoxInitBoundVec(_xBox* b, const _xVec3* v);
 void iBoxBoundVec(_xBox* o, const _xBox* b, const _xVec3* v);

@@ -7,7 +7,7 @@ void XOrdInit(st_XORDEREDARRAY* array, signed int max)
 {
     signed int cnt;
 
-    array->list = (void**)xMemAlloc(gActiveHeap, max << 2);
+    array->list = (void**)xMemAlloc(gActiveHeap, max * sizeof(void*));
     array->cnt = 0;
     array->max = max;
     array->warnlvl = 0.95f * max;

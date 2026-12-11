@@ -42,7 +42,7 @@ class RwCamera
 {
 public:
     RwObject object;       // 0x0
-    unsigned char pad8[0x60 - 0x8];
+    unsigned char pad8[RW_P(0x60, 0x80) - sizeof(RwObject)];
     RwRaster* frameBuffer; // 0x60
     RwRaster* zBuffer;     // 0x64
 };
@@ -70,14 +70,14 @@ public:
     unsigned int FileFlags; // 0xC
     float Duration;         // 0x10
     float TimeOffset;       // 0x14
-    unsigned char pad18[0x3C - 0x18];
+    unsigned char pad18[RW_P(0x24, 0x28)];
     void** RawData;         // 0x3C
 };
 
 class xAnimState
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[RW_P(0x18, 0x20)];
     xAnimFile* Data; // 0x18
 };
 
@@ -87,8 +87,12 @@ public:
     unsigned int SingleFlags; // 0x0
     xAnimState* State;        // 0x4
     float Time;               // 0x8
-    unsigned char padC[0x60 - 0xC];
+    unsigned char padC[RW_P(0x54, 0x74)];
 };
+
+typedef char xModel_assert_single[(sizeof(xAnimSingle) == RW_P(0x60, 0x88)) ? 1 : -1];
+RW_ASSERT_OFF(xAnimFile, RawData, 0x3C, 0x48);
+RW_ASSERT_OFF(xAnimState, Data, 0x18, 0x20);
 
 class xAnimPlay
 {
@@ -656,7 +660,7 @@ void xModelRender2D(xModelInstance* modelInst, _xRect* sr, _xVec3* from, _xVec3*
         RwCameraBeginUpdate(camera);
     }
     iCameraUpdatePos(globals.camera.lo_cam, &globals.camera.hi_cam.mat);
-    iCameraSetFOV(globals.camera.lo_cam, *(float*)((unsigned char*)&globals.camera + 0x110));
+    iCameraSetFOV(globals.camera.lo_cam, globals.camera.hi_cam.fov);
 }
 
 // Dead-stripped by the linker: only its constants survive (they open the
@@ -701,3 +705,4 @@ void xModel_SceneExit(RpWorld* world)
 {
     RpWorldRemoveCamera(world, subcamera);
 }
+

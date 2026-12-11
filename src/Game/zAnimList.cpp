@@ -35,7 +35,7 @@ void zAnimListInit()
     }
 
     aids = (unsigned int*)xMemAlloc(gActiveHeap, nals << 2);
-    atbls = (xAnimTable**)xMemAlloc(gActiveHeap, nals << 2);
+    atbls = (xAnimTable**)xMemAlloc(gActiveHeap, nals * sizeof(xAnimTable*));
     anused = (signed int*)xMemAlloc(gActiveHeap, nals << 2);
 
     for (i = 0; i < nals; i++)

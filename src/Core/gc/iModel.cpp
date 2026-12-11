@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #endif
 #include "iModel.h"
+#include "xUPtr.h"
 #include "rwtypes.h"
 
 
@@ -15,18 +16,21 @@ public:
 class RpMorphTarget
 {
 public:
-    unsigned char pad0[0x14];
+    unsigned char pad0[RW_P(0x14, 0x18)];
     RwV3d* verts; // 0x14
 };
+RW_ASSERT_OFF(RpMorphTarget, verts, 0x14, 0x18);
 
 class RpGeometry
 {
 public:
-    unsigned char pad0[0x14];
+    unsigned char pad0[RW_P(0x14, 0x1C)];
     signed int numVertices; // 0x14
-    unsigned char pad18[0x68 - 0x18];
+    unsigned char pad18[RW_P(0x68 - 0x18, 0xA8 - 0x20)];
     RpMorphTarget* morphTarget; // 0x68
 };
+RW_ASSERT_OFF(RpGeometry, numVertices, 0x14, 0x1C);
+RW_ASSERT_OFF(RpGeometry, morphTarget, 0x68, 0xA8);
 
 class RpClump;
 
@@ -34,14 +38,16 @@ class RpAtomic
 {
 public:
     RwObject object;                 // 0x0
-    unsigned char pad8[0x18 - 0x8];
+    unsigned char pad8[RW_P(0x18, 0x30) - sizeof(RwObject)];
     RpGeometry* geometry;            // 0x18
     RwSphere boundingSphere;         // 0x1C
     RwSphere worldBoundingSphere;    // 0x2C
     RpClump* clump;                  // 0x3C
-    unsigned char pad40[0x48 - 0x40];
+    unsigned char pad40[2 * sizeof(void*)];
     RpAtomic* (*renderCallBack)(RpAtomic*); // 0x48
 };
+RW_ASSERT_OFF(RpAtomic, geometry, 0x18, 0x30);
+RW_ASSERT_OFF(RpAtomic, renderCallBack, 0x48, 0x70);
 
 class RpClump
 {
@@ -63,11 +69,13 @@ class RpHAnimHierarchy
 public:
     signed int flags;              // 0x0
     signed int numNodes;           // 0x4
-    unsigned char pad8[0x28 - 0x8];
+    unsigned char pad8[RW_P(0x28, 0x48) - 0x8];
     RwMatrixTag* pMatrixArray;     // 0x28
-    unsigned char pad2C[0x30 - 0x2C];
+    unsigned char pad2C[sizeof(void*)];
     RpHAnimNodeInfo* pNodeInfo;    // 0x30
 };
+RW_ASSERT_OFF(RpHAnimHierarchy, pMatrixArray, 0x28, 0x48);
+RW_ASSERT_OFF(RpHAnimHierarchy, pNodeInfo, 0x30, 0x58);
 
 class RpSkin;
 class RwStream;

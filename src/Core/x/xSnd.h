@@ -38,6 +38,10 @@ public:
     _xVec3 pos;               // 0x28
     float radius2;            // 0x34
     unsigned char ps[0x10];   // 0x38
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+    // The owning entity of a 3D voice. parentID is only a 32-bit key on 64-bit hosts.
+    _xEnt* parentEnt;
+#endif
 };
 
 class xSndGlobals

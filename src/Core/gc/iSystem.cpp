@@ -9,7 +9,7 @@
 class RwResEntry
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[RW_P(0x18, 0x30)];
 };
 
 class xTRCState
@@ -293,15 +293,16 @@ public:
 class RwRaster
 {
 public:
-    unsigned char pad0[0x14];
+    unsigned char pad0[RW_P(0x14, 0x20)];
     signed int depth; // 0x14
 };
+RW_ASSERT_OFF(RwRaster, depth, 0x14, 0x20);
 
 class RwTexture
 {
 public:
     RwRaster* raster; // 0x0
-    unsigned char pad4[0xC];
+    unsigned char pad4[RW_P(0xC, 0x18)];
     char name[0x20]; // 0x10
     char mask[0x20]; // 0x30
 };

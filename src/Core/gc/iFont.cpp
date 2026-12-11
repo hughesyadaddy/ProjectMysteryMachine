@@ -19,14 +19,16 @@ public:
     signed int width;          // 0xC
     signed int height;         // 0x10
 };
+RW_ASSERT_OFF(RwRaster, height, 0x10, 0x1C);
 
 class RwTexture
 {
 public:
     RwRaster* raster; // 0x0
-    unsigned char pad4[0x50 - 0x4];
+    unsigned char pad4[RW_P(0x50, 0x60) - sizeof(RwRaster*)];
     unsigned int filterAddressing; // 0x50
 };
+RW_ASSERT_OFF(RwTexture, filterAddressing, 0x50, 0x60);
 
 class RwImage
 {
@@ -75,9 +77,10 @@ public:
 class RwCameraClip
 {
 public:
-    unsigned char pad0[0x80];
+    unsigned char pad0[RW_P(0x80, 0xA8)];
     float nearPlane; // 0x80
 };
+RW_ASSERT_OFF(RwCameraClip, nearPlane, 0x80, 0xA8);
 
 class RwGlobals
 {

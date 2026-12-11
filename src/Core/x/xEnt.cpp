@@ -12,6 +12,7 @@
 #include "xFFX.h"
 #include "iTime.h"
 #include "zGlobals.h"
+#include "zSurface.h"
 
 #ifndef NULL
 #define NULL 0
@@ -84,42 +85,15 @@ public:
     float frac;           // 0x18
 };
 
-// Surface data used by xEntRender (xSurface is not decompiled yet).
-class xSurfaceFX
-{
-public:
-    p2BaseAsset* asset;          // 0x0
-    unsigned int flags;          // 0x4
-    unsigned char pad8[0xC];     // 0x8
-    unsigned int texGroupID;     // 0x14
-    unsigned int texItem;        // 0x18
-    unsigned char pad1C[0x10];   // 0x1C
-    unsigned int uv2GroupID;     // 0x2C
-    unsigned int uv2Item;        // 0x30
-    unsigned char pad34[4];      // 0x34
-    unsigned int uvFlags;        // 0x38
-    unsigned char pad3C[4];      // 0x3C
-    float uvAngle;               // 0x40
-    unsigned char pad44[4];      // 0x44
-    _xVec3 uvTrans;              // 0x48
-    unsigned char pad54[0xC];    // 0x54
-    _xVec3 uvScale;              // 0x60
-    unsigned char pad6C[0x10];   // 0x6C
-    float uv2Angle;              // 0x7C
-    unsigned char pad80[4];      // 0x80
-    _xVec3 uv2Trans;             // 0x84
-    unsigned char pad90[0xC];    // 0x90
-    _xVec3 uv2Scale;             // 0x9C
-};
-
+// xSurface::moprops is a zSurfaceProps (zSurface.h): the real class, so the layout follows the host ABI.
 class xSurfaceLike
 {
 public:
-    unsigned char pad0[0x14];
+    unsigned char pad0[RW_P(0x14, 0x1C)]; // xSurface (xSurface.h): type, then ent
     unsigned int state;   // 0x14
     _xEnt* ent;           // 0x18
     unsigned char pad1C[8];
-    xSurfaceFX* fx;       // 0x24
+    zSurfaceProps* fx;    // 0x24
 };
 
 class p2SurfaceAssetLike
@@ -145,9 +119,10 @@ public:
 class RpAtomicLike
 {
 public:
-    unsigned char pad0[0x6C];
+    unsigned char pad0[RW_P(0x6C, 0xA0)];
     void* pipeline; // 0x6C
 };
+RW_ASSERT_OFF(RpAtomicLike, pipeline, 0x6C, 0xA0);
 
 extern _xScene* g_xSceneCur;
 extern _tagxPad* gDebugPad;
@@ -299,7 +274,7 @@ static inline void xEntSceneInitCommon()
 {
     xDebugModeRegisterCallback(3, xEntDebugCB);
     dbg_num = 0;
-    dbg_xents = (_xEnt**)xMemAlloc(gActiveHeap, 0x4FC);
+    dbg_xents = (_xEnt**)xMemAlloc(gActiveHeap, 0x13F * sizeof(_xEnt*));
     dbg_idx = 0;
     dbg_mode = 1;
     dbg_holding_inc = 0;
@@ -368,7 +343,9 @@ static inline void xModCollAdd(_xEnt* xent)
         xModCollRec* end = &mcrecs[num_mcrecs];
         for (; mc < end; mc++)
         {
-            if (mc->owner->model->Data == xent->model->Data)
+            // The owner's model can be gone by now; GameCube reads of low memory returned 0, a host faults.
+            if (mc->owner != NULL && mc->owner->model != NULL &&
+                mc->owner->model->Data == xent->model->Data)
             {
                 mc->nusing++;
                 return;
@@ -1012,7 +989,9 @@ static inline void xModCollAddSample(_xEnt* xent, long long elapsed)
         xModCollRec* end = &mcrecs[num_mcrecs];
         for (; mc < end; mc++)
         {
-            if (mc->owner->model->Data == xent->model->Data)
+            // The owner's model can be gone by now; GameCube reads of low memory returned 0, a host faults.
+            if (mc->owner != NULL && mc->owner->model != NULL &&
+                mc->owner->model->Data == xent->model->Data)
             {
                 mc->ctime += elapsed;
                 mc->ltime += elapsed;
@@ -1438,15 +1417,15 @@ void xEntRender(_xEnt* ent)
     void* pipeline;
     if (ent->surf != NULL)
     {
-        xSurfaceFX* fx = ((xSurfaceLike*)ent->surf)->fx;
+        zSurfaceProps* fx = ((xSurfaceLike*)ent->surf)->fx;
         if (fx != NULL)
         {
-            if (fx->flags & 1)
+            if (fx->texanim_flags & 1)
             {
-                _zGroup* grp = zSceneFindObject(fx->texGroupID);
+                _zGroup* grp = zSceneFindObject(fx->texanim[0].group);
                 if (grp != NULL)
                 {
-                    void* tex = xSTFindAsset(zGroupGetItem(grp, fx->texItem), NULL);
+                    void* tex = xSTFindAsset(zGroupGetItem(grp, (unsigned int)fx->texanim[0].group_idx), NULL);
                     if (tex != NULL)
                     {
                         xModelSetMaterialTexture(ent->model, tex);
@@ -1455,12 +1434,12 @@ void xEntRender(_xEnt* ent)
                 }
             }
 
-            if (fx->flags & 2)
+            if (fx->texanim_flags & 2)
             {
-                _zGroup* grp = zSceneFindObject(fx->uv2GroupID);
+                _zGroup* grp = zSceneFindObject(fx->texanim[1].group);
                 if (grp != NULL)
                 {
-                    RwTexture* tex = (RwTexture*)xSTFindAsset(zGroupGetItem(grp, fx->uv2Item), NULL);
+                    RwTexture* tex = (RwTexture*)xSTFindAsset(zGroupGetItem(grp, (unsigned int)fx->texanim[1].group_idx), NULL);
                     if (tex != NULL)
                     {
                         xFXanimUV2PSetTexture(tex);
@@ -1468,7 +1447,7 @@ void xEntRender(_xEnt* ent)
                     }
                 }
             }
-            else if (fx->uvFlags & 2)
+            else if (fx->uvfx_flags & 2)
             {
                 RwTexture* tex = (RwTexture*)xSTFindAsset(
                     ((p2SurfaceAssetLike*)fx->asset)->texture, NULL);
@@ -1483,15 +1462,15 @@ void xEntRender(_xEnt* ent)
                 xFXanimUV2PSetTexture(NULL);
             }
 
-            if (fx->uvFlags & 3)
+            if (fx->uvfx_flags & 3)
             {
                 uvSet = 1;
-                xFXanimUVSetTranslation(&fx->uvTrans);
-                xFXanimUV2PSetTranslation(&fx->uv2Trans);
-                xFXanimUVSetScale(&fx->uvScale);
-                xFXanimUV2PSetScale(&fx->uv2Scale);
-                xFXanimUVSetAngle(0.0017683882f * fx->uvAngle);
-                xFXanimUV2PSetAngle(0.0017683882f * fx->uv2Angle);
+                xFXanimUVSetTranslation(&fx->uvfx[0].trans);
+                xFXanimUV2PSetTranslation(&fx->uvfx[1].trans);
+                xFXanimUVSetScale(&fx->uvfx[0].scale);
+                xFXanimUV2PSetScale(&fx->uvfx[1].scale);
+                xFXanimUVSetAngle(0.0017683882f * fx->uvfx[0].rot);
+                xFXanimUV2PSetAngle(0.0017683882f * fx->uvfx[1].rot);
             }
 
             if (uvSet)

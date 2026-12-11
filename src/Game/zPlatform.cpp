@@ -85,7 +85,11 @@ public:
     signed int moving;       // 0x174
 };
 
-#define MOTION_DATA(plat, type, off) (*(type*)((unsigned char*)&(plat)->motion + (off)))
+// Typed views of _xEntMotion's union, so the offsets follow the host ABI (they were GameCube byte offsets).
+#define MOTION_MECH_STATE(plat) ((plat)->motion.mech.state)
+#define MOTION_ER_STATE(plat) ((plat)->motion.er.state)
+#define MOTION_MP_SRC(plat) ((plat)->motion.mp.src)
+#define MOTION_MP_SPEED(plat) ((plat)->motion.mp.speed)
 
 void xEntDefaultTranslate(_xEnt* ent, _xVec3* dpos);
 void xEntLoadModel(_xEnt* ent, RpAtomic* imodel);
@@ -228,7 +232,7 @@ void zPlatform_Reset(_zPlatform* plat, _xScene* sc)
     }
     else if (plat->subType == 4)
     {
-        plat->state = MOTION_DATA(plat, signed int, 0x48);
+        plat->state = MOTION_MECH_STATE(plat);
     }
     else if (plat->subType == 10)
     {
@@ -238,7 +242,7 @@ void zPlatform_Reset(_zPlatform* plat, _xScene* sc)
 
     if (plat->motion.type == 3)
     {
-        plat->src = MOTION_DATA(plat, _xMovePoint*, 0x20);
+        plat->src = MOTION_MP_SRC(plat);
     }
 
     if (!(plat->passet->flags & 0x4))
@@ -276,7 +280,7 @@ void zPlatform_Update(_xEnt* entplat, _xScene* sc, float dt)
 
     if (plat->subType == 0)
     {
-        plat->state = MOTION_DATA(plat, signed int, 0x54);
+        plat->state = MOTION_ER_STATE(plat);
     }
     else if (plat->subType == 9)
     {
@@ -338,7 +342,7 @@ void zPlatform_Update(_xEnt* entplat, _xScene* sc, float dt)
     }
     else if (plat->subType == 4)
     {
-        unsigned short state = MOTION_DATA(plat, signed int, 0x48);
+        unsigned short state = MOTION_MECH_STATE(plat);
         if (state != plat->state)
         {
             p2EntMotionAsset* masset = plat->motion.asset;
@@ -427,7 +431,7 @@ void zPlatform_Update(_xEnt* entplat, _xScene* sc, float dt)
 
     if (plat->motion.type == 3)
     {
-        _xMovePoint* src = MOTION_DATA(plat, _xMovePoint*, 0x20);
+        _xMovePoint* src = MOTION_MP_SRC(plat);
         if (src != plat->src)
         {
             zEntEvent(plat, src, 0x1F);
@@ -601,8 +605,8 @@ signed int zPlatformEventCB(xBase* from, xBase* to, unsigned int toEvent, float*
         }
         break;
     case 0x12:
-        if (plat->subType == 4 && (MOTION_DATA(plat, signed int, 0x48) == 6 ||
-                                   MOTION_DATA(plat, signed int, 0x48) == 7))
+        if (plat->subType == 4 && (MOTION_MECH_STATE(plat) == 6 ||
+                                   MOTION_MECH_STATE(plat) == 7))
         {
             xEntMotionReset(&plat->motion, globals.sceneCur);
         }
@@ -672,16 +676,16 @@ signed int zPlatformEventCB(xBase* from, xBase* to, unsigned int toEvent, float*
         if (plat->subType == 3)
         {
             float v = *toParam;
-            MOTION_DATA(plat, float, 0x18) = (0.0f > v) ? 0.0f : v;
+            MOTION_MP_SPEED(plat) = (0.0f > v) ? 0.0f : v;
         }
         break;
     case 0xCC:
         if (plat->subType == 3)
         {
-            MOTION_DATA(plat, float, 0x18) =
-                (0.0f > MOTION_DATA(plat, float, 0x18) + *toParam)
+            MOTION_MP_SPEED(plat) =
+                (0.0f > MOTION_MP_SPEED(plat) + *toParam)
                     ? 0.0f
-                    : MOTION_DATA(plat, float, 0x18) + *toParam;
+                    : MOTION_MP_SPEED(plat) + *toParam;
         }
         break;
     case 0x22:

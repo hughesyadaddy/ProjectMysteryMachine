@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 // TODO: 99.9% (NonMatching). Remaining: register allocation in xAnimFileNew
 // (inlined NewBilinear), xAnimPlayEval, xAnimFileEval's root loop and
 // AddTransition; xAnimFileSetPoses has one extra branch; SingleUpdate keeps a
@@ -155,6 +156,10 @@ public:
     xModelInstance* ModelInst;    // 0x58
     unsigned int pad2;            // 0x5C
 };
+
+typedef char xAnim_assert_single[(sizeof(xAnimSingle) == RW_P(0x60, 0x88)) ? 1 : -1];
+RW_ASSERT_OFF(xAnimFile, RawData, 0x3C, 0x48);
+RW_ASSERT_OFF(xAnimState, Data, 0x18, 0x20);
 
 static xMemPool sxAnimTempTranPool;
 unsigned int gxAnimUseGrowAlloc;
@@ -681,8 +686,8 @@ xAnimFile* xAnimFileNewBilinear(void** rawData, char* name, unsigned int flags,
     xAnimFile* afile;
 
     afile = gxAnimUseGrowAlloc ?
-                (xAnimFile*)xMemGrowAlloc(gActiveHeap, numX * numY * sizeof(void*) + 0x44) :
-                (xAnimFile*)xMemAlloc(gActiveHeap, numX * numY * sizeof(void*) + 0x44);
+                (xAnimFile*)xMemGrowAlloc(gActiveHeap, numX * numY * sizeof(void*) + sizeof(xAnimFile)) :
+                (xAnimFile*)xMemAlloc(gActiveHeap, numX * numY * sizeof(void*) + sizeof(xAnimFile));
 
     if (numX > 1 || numY > 1)
     {
@@ -703,7 +708,7 @@ xAnimFile* xAnimFileNewBilinear(void** rawData, char* name, unsigned int flags,
         afile->Next = NULL;
     }
 
-    afile->RawData = (void**)((unsigned char*)afile + 0x44);
+    afile->RawData = (void**)((unsigned char*)afile + sizeof(xAnimFile));
     for (signed int i = 0; i < (signed int)(numX * numY); i++)
     {
         afile->RawData[i] = rawData[i];

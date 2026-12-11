@@ -43,7 +43,7 @@ class RwCamera
 {
 public:
     RwObject object;                     // 0x0
-    unsigned char pad8[0x60 - 0x8];
+    unsigned char pad8[RW_P(0x60, 0x80) - sizeof(RwObject)];
     RwRaster* frameBuffer;               // 0x60
     RwRaster* zBuffer;                   // 0x64
     unsigned char pad68[0x88 - 0x68];
@@ -51,6 +51,9 @@ public:
     unsigned char pad8C[0x98 - 0x8C];
     float frustumPlanes[6][5];           // 0x98
 };
+RW_ASSERT_OFF(RwCamera, frameBuffer, 0x60, 0x80);
+RW_ASSERT_OFF(RwCamera, fogPlane, 0x88, 0xB0);
+RW_ASSERT_OFF(RwCamera, frustumPlanes, 0x98, 0xC0);
 
 class iEnv
 {

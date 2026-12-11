@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xMath3.h"
 #include "iDraw.h"
 #include "zGlobals.h"
@@ -50,10 +51,11 @@ class xModelInstanceView
 {
 public:
     xModelInstanceView* Next; // 0x0
-    unsigned char pad4[0x20 - 0x4];
+    unsigned char pad4[RW_P(0x20, 0x40) - sizeof(void*)];
     _xMat4x3* Mat;            // 0x20
     _xVec3 Scale;             // 0x24
 };
+RW_ASSERT_OFF(xModelInstanceView, Mat, 0x20, 0x40);
 
 extern "C" {
 signed int RwRenderStateSet(signed int state, void* value);

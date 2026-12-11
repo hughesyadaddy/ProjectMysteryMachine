@@ -25,16 +25,19 @@ public:
     signed short refCount;       // 0xE
     signed int numTriangles;     // 0x10
     signed int numVertices;      // 0x14
-    unsigned char pad18[0x68 - 0x18];
+    unsigned char pad18[RW_P(0x68 - 0x18, 0xA8 - 0x20)];
     RpMorphTarget* morphTarget;  // 0x68
 };
+RW_ASSERT_OFF(RpGeometry, numVertices, 0x14, 0x1C);
+RW_ASSERT_OFF(RpGeometry, morphTarget, 0x68, 0xA8);
 
 class RpAtomic
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[RW_P(0x18, 0x30)];
     RpGeometry* geometry; // 0x18
 };
+RW_ASSERT_OFF(RpAtomic, geometry, 0x18, 0x30);
 
 class RpUserDataArray
 {

@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xEnt.h"
 #include "xMemMgr.h"
 #include "xString.h"
@@ -27,25 +28,29 @@ public:
 class RpGeometry
 {
 public:
-    unsigned char pad0[0x14];
+    unsigned char pad0[RW_P(0x14, 0x1C)];
     signed int numVertices; // 0x14
-    unsigned char pad18[0x68 - 0x18];
+    unsigned char pad18[RW_P(0x68 - 0x18, 0xA8 - 0x20)];
     RpMorphTarget* morphTarget; // 0x68
 };
+RW_ASSERT_OFF(RpGeometry, numVertices, 0x14, 0x1C);
+RW_ASSERT_OFF(RpGeometry, morphTarget, 0x68, 0xA8);
 
 class RpAtomic
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[RW_P(0x18, 0x30)];
     RpGeometry* geometry; // 0x18
 };
+RW_ASSERT_OFF(RpAtomic, geometry, 0x18, 0x30);
 
 class xModelInstanceData
 {
 public:
-    unsigned char pad0[0x10];
+    unsigned char pad0[RW_P(0x10, 0x20)]; // 4 pointers
     RpAtomic* Data; // 0x10
 };
+RW_ASSERT_OFF(xModelInstanceData, Data, 0x10, 0x20);
 
 extern "C" {
 RpGeometry* RpGeometryLock(RpGeometry* geometry, signed int lockMode);

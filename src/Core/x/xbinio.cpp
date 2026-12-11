@@ -1,3 +1,5 @@
+#include "xUPtr.h"
+
 extern "C" {
 #ifndef PC_PORT
 typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
@@ -71,9 +73,11 @@ class tag_xFile
 {
 public:
     char relname[16];
-    unsigned char ps[0xEC];
-    void* user_data; // 0xFC
+    unsigned char ps[RW_P(0xEC, 0x108)]; // tag_iFile (iFile.cpp): 0x118 on 64-bit
+    void* user_data; // 0xFC (0x118 on 64-bit)
 };
+
+typedef char xbinio_xfile_size[(sizeof(tag_xFile) == RW_P(0x100, 0x120)) ? 1 : -1] __attribute__((unused));
 
 class st_BINIO_XTRADATA
 {

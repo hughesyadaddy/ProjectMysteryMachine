@@ -1,9 +1,11 @@
+#include "xUPtr.h"
 #include "xEnt.h"
 #include "xMath.h"
 #include "xMemMgr.h"
 #include "xstransvc.h"
 #include "iFX.h"
 #include "zGlobals.h"
+#include "zEnt.h"
 #include "zScene.h"
 #include "zSurface.h"
 #include "rwtypes.h"
@@ -20,8 +22,16 @@ extern "C" void* memcpy(void* dst, const void* src, size_t n);
 class RwTexture
 {
 public:
-    unsigned char pad0[0x10];
+    unsigned char pad0[RW_P(0x10, 0x20)];
     char name[32]; // 0x10
+};
+
+// _zEntPickup's leading fields (zEntPickup.cpp): p is the pickup asset row.
+class xFXPickupLike : public _zEnt
+{
+public:
+    unsigned int state;
+    unsigned char* p;
 };
 
 class RwTexCoords
@@ -43,23 +53,23 @@ class RpGeometry
 public:
     RwObject object;           // 0x0
     unsigned int flags;        // 0x8
-    unsigned char pad0C[0x14 - 0xC];
+    unsigned char pad0C[RW_P(0x14, 0x1C) - RW_P(0xC, 0x14)];
     signed int numVertices;    // 0x14
-    unsigned char pad18[0x34 - 0x18];
+    unsigned char pad18[RW_P(0x34, 0x48) - RW_P(0x18, 0x20)];
     RwTexCoords* texCoords[8]; // 0x34
 };
 
 class RpAtomic
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[RW_P(0x18, 0x30)];
     RpGeometry* geometry; // 0x18
 };
 
 class RpWorld
 {
 public:
-    unsigned char pad0[0x10];
+    unsigned char pad0[RW_P(0x10, 0x18)];
     RpMaterial** materials;  // 0x10
     signed int numMaterials; // 0x14
 };
@@ -77,7 +87,7 @@ public:
 class RwGlobals
 {
 public:
-    unsigned char pad0[0x114];
+    unsigned char pad0[RW_P(0x114, 0x1E8)];
     signed int (*vecStrcmp)(const char*, const char*); // 0x114
 };
 
@@ -378,7 +388,7 @@ void xFX_SceneEnter(RpWorld* world)
 
         if (ent->baseType == 4)
         {
-            unsigned char* npc = *(unsigned char**)((unsigned char*)ent + 0xF0);
+            unsigned char* npc = ((xFXPickupLike*)ent)->p;
             if (npc[4] == 1)
             {
                 switch (npc[5])

@@ -18,7 +18,7 @@
 class RwRaster
 {
 public:
-    unsigned char pad0[0xC];
+    unsigned char pad0[RW_P(0xC, 0x18)];
     signed int width;  // 0xC
     signed int height; // 0x10
 };
@@ -34,7 +34,7 @@ class RwCamera
 {
 public:
     RwObject object;           // 0x0
-    unsigned char pad8[0x58];
+    unsigned char pad8[RW_P(0x58, 0x70)];
     RwRaster* frameBuffer;     // 0x60
     RwRaster* zBuffer;         // 0x64
     RwV2d viewWindow;          // 0x68
@@ -81,17 +81,17 @@ public:
 class RpGeometry
 {
 public:
-    unsigned char pad0[0x10];
+    unsigned char pad0[RW_P(0x10, 0x18)];
     signed int numTriangles; // 0x10
     signed int numVertices;  // 0x14
-    unsigned char pad18[0x14];
+    unsigned char pad18[RW_P(0x14, 0x18)];
     RpTriangle* triangles;   // 0x2C
 };
 
 class RpAtomic
 {
 public:
-    unsigned char pad0[0x18];
+    unsigned char pad0[RW_P(0x18, 0x30)];
     RpGeometry* geometry;    // 0x18
     RwSphere boundingSphere; // 0x1C
 };

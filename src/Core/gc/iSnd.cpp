@@ -62,8 +62,8 @@ public:
 class DVDCommandBlock
 {
 public:
-    unsigned char pad0[0x2C];
-    void* userData; // 0x2C
+    unsigned char pad0[RW_P(0x2C, 0x40)];
+    void* userData; // 0x2C (0x40 on 64-bit)
 };
 
 class DVDFileInfo
@@ -85,6 +85,8 @@ public:
     DVDFileInfo fileInfo;  // 0x98
     unsigned char padD4[0x2C];
 };
+
+typedef char isnd_xfile_size[(sizeof(tag_xFile) >= RW_P(0xFC, 0x118)) ? 1 : -1] __attribute__((unused));
 
 class xTRCState
 {
@@ -299,7 +301,11 @@ static inline void iSndUpdateVoicePos(xSndVoiceInfo* vp)
         }
         else
         {
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+            _xEnt* ent = vp->parentEnt;
+#else
             _xEnt* ent = U32_TO_PTR(_xEnt*, vp->parentID & ~3);
+#endif
             if (ent->baseFlags & 1)
             {
                 vp->pos = ((_xMat4x3*)ent->model->Mat)->pos;

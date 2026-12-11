@@ -236,7 +236,10 @@ unsigned int xSndPlay3D(unsigned int id, float vol, float pitch, unsigned int pr
     vp->flags = vflags;
     vp->flags |= 1;
     vp->deadct = 0;
-    vp->parentID = PTR_TO_U32(parent); // entities live in the xMem arena (below 4 GB)
+    vp->parentID = PTR_TO_U32(parent); // a key only (it is matched, never dereferenced)
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+    vp->parentEnt = (_xEnt*)((UPtr)parent & ~(UPtr)3);
+#endif
     vp->parentPos = 0;
     xVec3Copy(&vp->pos,
               &((_xMat4x3*)((_xEnt*)((UPtr)parent & ~(UPtr)3))->model->Mat)->pos);

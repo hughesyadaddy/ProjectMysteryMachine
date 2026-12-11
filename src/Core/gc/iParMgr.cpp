@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "iParMgr.h"
 #include "xMath3.h"
 #include "xParGroup.h"
@@ -90,7 +91,7 @@ public:
 class zParSys
 {
 public:
-    unsigned char pad[0x10];
+    unsigned char pad[RW_P(0x10, 0x18)]; // xBase
     xParSysAsset* tasset; // 0x10
 };
 
@@ -124,7 +125,7 @@ static inline void iRenderSetCameraViewMatrix(_xMat4x3* m)
     if (m == 0 && *(RwCamera**)&globals.camera != 0)
     {
         gRenderBuffer.m_camViewMatrix =
-            *(_xMat4x3*)((char*)((RwObject*)RwEngineInstance->curCamera)->parent + 0x10);
+            *(_xMat4x3*)((char*)((RwObject*)RwEngineInstance->curCamera)->parent + RW_P(0x10, 0x20));
     }
     else
     {

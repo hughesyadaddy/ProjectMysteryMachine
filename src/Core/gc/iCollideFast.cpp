@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xMath3.h"
 #include "xEnt.h"
 #include "iEnv.h"
@@ -31,9 +32,10 @@ public:
 class xModelInstanceAtomic
 {
 public:
-    unsigned char pad0[0x10];
+    unsigned char pad0[RW_P(0x10, 0x20)]; // 4 pointers
     RpAtomic* Data; // 0x10
 };
+RW_ASSERT_OFF(xModelInstanceAtomic, Data, 0x10, 0x20);
 
 extern "C" {
 RpWorld* RpCollisionWorldForAllIntersections(

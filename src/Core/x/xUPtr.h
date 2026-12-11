@@ -15,6 +15,14 @@ typedef unsigned long UPtr;
 typedef signed long SPtr;
 #endif
 
+// Layouts of RenderWare objects mirrored by Core/Game TUs: "32-bit value, 64-bit value".
+// The 64-bit numbers are the pc/rw/rwcore.h layouts (pinned there by RW_ASSERT_LAYOUT).
+#define RW_P(a32, a64) (sizeof(void*) == 8 ? (a64) : (a32))
+#define RW_CAT2(a, b) a##b
+#define RW_CAT(a, b) RW_CAT2(a, b)
+#define RW_ASSERT_OFF(T, f, o32, o64) \
+    typedef char RW_CAT(rw_assert_off_, __LINE__)[(__builtin_offsetof(T, f) == RW_P(o32, o64)) ? 1 : -1] __attribute__((unused))
+
 // A pointer kept in, or read back from, a 32-bit field the game cannot widen
 // (GameCube asset data, packed IDs). Lossless on 32-bit hosts. On 64-bit hosts
 // it is lossless only for memory below 4 GB, which is what the OS heap and the
