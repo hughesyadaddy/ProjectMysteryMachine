@@ -5,6 +5,7 @@
 // Noclip is always available: F5, or both controller sticks clicked in; F7
 // toggles the free orbit camera.
 #include "pc_platform.h"
+#include "pc_vr.h"
 
 #include <SDL.h>
 
@@ -47,7 +48,8 @@ bool pc_debug_menu_event(const SDL_Event& e)
         pc_debug_orbitcam_toggle();
         return true;
     }
-    if (e.type == SDL_CONTROLLERBUTTONDOWN &&
+    // In VR the gamepad's L3+R3 goes through vr.cpp's combo (150 ms window, once per press), like Touch.
+    if (e.type == SDL_CONTROLLERBUTTONDOWN && !pc_vr_on() &&
         (e.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSTICK || e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK))
     {
         SDL_GameController* pad = SDL_GameControllerFromInstanceID(e.cbutton.which);
@@ -88,6 +90,24 @@ bool pc_debug_menu_event(const SDL_Event& e)
         case SDLK_ESCAPE: case SDLK_BACKSPACE: return pc_debug_menu_key(PC_MENU_BACK);
         default: return pc_debug_menu_active();
         }
+    }
+    // M8: the gamepad's left stick also moves through the F1 menu (one step per push, like the D-pad).
+    if (e.type == SDL_CONTROLLERAXISMOTION && pc_debug_menu_active() &&
+        (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX || e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY))
+    {
+        static int held[2];
+        const int i = e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX ? 0 : 1;
+        const int v = e.caxis.value;
+        const int dir = v > 20000 ? 1 : v < -20000 ? -1 : 0;
+        if (v > -10000 && v < 10000)
+            held[i] = 0;
+        else if (dir && held[i] != dir)
+        {
+            held[i] = dir;
+            return pc_debug_menu_key(i == 0 ? (dir > 0 ? PC_MENU_RIGHT : PC_MENU_LEFT)
+                                            : (dir > 0 ? PC_MENU_DOWN : PC_MENU_UP)); // SDL: +Y is down
+        }
+        return true;
     }
     if (e.type == SDL_CONTROLLERBUTTONDOWN)
     {

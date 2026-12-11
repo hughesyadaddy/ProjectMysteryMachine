@@ -140,6 +140,65 @@ void gpu_present();
 // Shows one movie frame (RGBA) in the 4:3 game area and presents it.
 void gpu_fmv_frame(const unsigned char* rgba, int w, int h);
 
+// ---------------------------------------------------------------- VR (pc/src/vr.cpp)
+// Recording: while on, the 3D draws of the main camera to the screen (between
+// gpu_vr_segment_begin and _end, outside gpu_vr_pause) are kept for the frame:
+// state, modelview, and their vertex arrays (copied, except cacheKey arrays,
+// which stay valid until gpu_forget). mirror false: they are not drawn to the
+// window as well.
+void gpu_vr_set_recording(bool on, bool mirror);
+void gpu_vr_segment_begin(const float* view, const float* proj);
+void gpu_vr_segment_end();
+void gpu_vr_pause(bool on);
+struct GpuVrStats
+{
+    int segments, draws, owned; // owned: draws whose arrays were copied
+    size_t bytes;
+    double captureSec;          // time spent recording this frame
+    int live;                   // draws that went to the HUD buffer
+    float screenFade[4];        // the game's full-screen fade (rgb, alpha) caught this frame
+    float nearZ, farZ;          // depth range of the first recorded view (game units), 0 when none
+};
+void gpu_vr_stats(GpuVrStats* st);
+// Forgets the recorded frame (after its last replay).
+void gpu_vr_frame_reset();
+// Eye render targets (colour texture + depth, optional MSAA); false without FBOs.
+bool gpu_vr_eye_targets(int w, int h, int msaa);
+// Replays the recorded frame into one eye: each draw's modelview becomes
+// eyeView * inverse(segment view) * modelview, the projection the eye's
+// asymmetric frustum (tangents left, right, up, down) with the segment's depth range.
+// fx: what else goes into the eye (layers composited by the game until the
+// runtime library has its own quad layers); NULL: the world only.
+struct GpuVrQuad
+{
+    bool on;
+    float c[3], r[3], u[3]; // centre, half width and half height vectors (seated space, meters)
+    float alpha;
+};
+struct GpuVrEyeFx
+{
+    bool world;                  // replay the recorded frame
+    bool room;                   // theater: the calm room with the HUD buffer as its screen
+    float xrView[16];            // seated space -> this eye (GL, -Z forward, meters)
+    float xrProj[16];            // this eye's GL projection (meters)
+    GpuVrQuad hud;               // the HUD buffer as a quad layer (premultiplied)
+    GpuVrQuad screen;            // the theater screen
+    float dim;                   // black over the world, under the HUD (pause)
+    float fade[4];               // colour over everything; fade[3] = amount
+    float brightness;            // graphics.brightness
+    unsigned int extColor, extDepth; // the runtime's eye images (GL names); 0: own buffers
+};
+void gpu_vr_render_eye(int eye, const float* eyeView, const float* tans, const GpuVrEyeFx* fx);
+void gpu_vr_finish();
+void gpu_vr_set_finish(int mode); // 0 glFlush, 1 glFinish, 2 none
+unsigned int gpu_vr_hud_texture(); // GL name of the HUD buffer (0: none)
+bool gpu_vr_save_eye(int eye, const char* bmpPath);
+bool gpu_vr_save_hud(const char* bmpPath);
+// Theater mode: the game's 3D is drawn live into the HUD buffer (the flat
+// picture for the screen) instead of being recorded.
+void gpu_vr_set_live(bool on);
+void gpu_vr_hud_size(int* w, int* h);
+
 // Shared helper for backends: scans a raster's pixels for alpha < 255.
 void pc_raster_scan_alpha(PcRaster* r);
 

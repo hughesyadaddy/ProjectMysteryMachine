@@ -72,15 +72,20 @@ void VIInit()
 
 unsigned int VIGetRetraceCount() { return s_retraceCount; }
 
+// Total time spent waiting for retraces (the VR frame CSV subtracts it).
+static unsigned long long s_viWaitTicks;
+unsigned long long pc_vi_wait_ticks(void) { return s_viWaitTicks; }
+
 void VIWaitForRetrace()
 {
     static bool prof = getenv("PC_PROF") != NULL;
-    unsigned long long t0 = prof ? pc_perf_counter() : 0;
+    unsigned long long t0 = pc_perf_counter();
     {
         std::unique_lock<std::mutex> lk(s_viLock);
         unsigned int c = s_retraceCount;
         s_viCv.wait_for(lk, std::chrono::milliseconds(50), [c] { return s_retraceCount != c; });
     }
+    s_viWaitTicks += pc_perf_counter() - t0;
     if (prof)
     {
         pc_stall_note(PC_STALL_VI, pc_perf_counter() - t0);

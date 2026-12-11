@@ -9,6 +9,7 @@
 // next to the exe (and the clipboard), F6 teleports back to it. F5 (or both
 // controller sticks clicked in) toggles noclip, F7 the free orbit camera.
 #include "pc_platform.h"
+#include "pc_vr.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,7 +41,7 @@ void pc_render_set_overlay(const char* text);
 
 namespace {
 
-enum Page { MAIN, LEVELS };
+enum Page { MAIN, LEVELS, VRSET, CONTROLS };
 enum Item { WARP, UPGRADES, GATES, REFILL, SNACKS, INFHEALTH, NOCLIP, ORBITCAM, BOSSDMG, EXTRAS, COORDS, CLOSE, ITEM_COUNT };
 
 bool s_open;
@@ -58,6 +59,25 @@ unsigned int s_statusUntil;
 
 float s_savedPos[3];
 bool s_hasSaved;
+
+// VR (pc_vr_on): the main page gets VR SETTINGS before CLOSE; flat it is unchanged.
+int s_vrCursor;
+int s_lineRow[64]; // overlay line -> row on the current page (-1: none), for the VR laser
+bool vr_menu() { return pc_vr_on() > 0; }
+int main_count() { return ITEM_COUNT + (vr_menu() ? 1 : 0); }
+const int VRSETTINGS = 100;
+int main_item(int row)
+{
+    if (vr_menu() && row == ITEM_COUNT - 1) return VRSETTINGS;
+    if (vr_menu() && row == ITEM_COUNT) return CLOSE;
+    return row;
+}
+// In VR the F1 menu is also where comfort lives, so opening it is not a cheat:
+// using a cheat item is (pc/docs/achievements.md).
+void vr_cheat_used()
+{
+    if (vr_menu()) pc_achievements_casual("debug");
+}
 
 void scene_text(unsigned int id, char* out)
 {
@@ -126,7 +146,16 @@ void save_coords()
 
 void activate()
 {
-    switch (s_cursor)
+    int item = main_item(s_cursor);
+    if (item == VRSETTINGS)
+    {
+        s_page = VRSET;
+        s_vrCursor = 0;
+        return;
+    }
+    if (item != COORDS && item != CLOSE && item != WARP && item != ORBITCAM)
+        vr_cheat_used();
+    switch (item)
     {
     case WARP:
         s_page = LEVELS;
@@ -186,6 +215,7 @@ void warp_selected()
     scene_text(id, sc);
     if (id && pc_dbg_warp(id))
     {
+        vr_cheat_used();
         std::string msg = std::string("WARPING TO ") + sc;
         status(msg.c_str());
         s_open = false;
@@ -201,10 +231,33 @@ enum Key { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK };
 
 void navigate(Key k)
 {
+    if (s_page == VRSET)
+    {
+        // Settings rows, then CONTROLS, then BACK.
+        int n = pc_vr_menu_rows() + 2;
+        if (k == K_UP) s_vrCursor = (s_vrCursor + n - 1) % n;
+        if (k == K_DOWN) s_vrCursor = (s_vrCursor + 1) % n;
+        bool setting = s_vrCursor < n - 2;
+        if (setting && (k == K_LEFT || k == K_RIGHT)) pc_vr_menu_change(s_vrCursor, k == K_LEFT ? -1 : 1);
+        if (k == K_OK)
+        {
+            if (setting) pc_vr_menu_change(s_vrCursor, 0);
+            else if (s_vrCursor == n - 2) s_page = CONTROLS;
+            else s_page = MAIN;
+        }
+        if (k == K_BACK) s_page = MAIN;
+        return;
+    }
+    if (s_page == CONTROLS)
+    {
+        if (k == K_OK || k == K_BACK) s_page = VRSET;
+        return;
+    }
     if (s_page == MAIN)
     {
-        if (k == K_UP) s_cursor = (s_cursor + ITEM_COUNT - 1) % ITEM_COUNT;
-        if (k == K_DOWN) s_cursor = (s_cursor + 1) % ITEM_COUNT;
+        int count = main_count();
+        if (k == K_UP) s_cursor = (s_cursor + count - 1) % count;
+        if (k == K_DOWN) s_cursor = (s_cursor + 1) % count;
         if (k == K_OK) activate();
         if (k == K_BACK) s_open = false;
         return;
@@ -223,7 +276,31 @@ void build_overlay()
 {
     std::string t;
     char buf[160];
-    if (s_open && s_page == MAIN)
+    for (int i = 0; i < 64; i++) s_lineRow[i] = -1;
+    if (s_open && s_page == VRSET)
+    {
+        t = std::string("VR SETTINGS  (LEFT/RIGHT CHANGES)\n\n");
+        int n = pc_vr_menu_rows();
+        for (int i = 0; i < n + 2; i++)
+        {
+            char row[96];
+            if (i < n) pc_vr_menu_row(i, row, sizeof(row));
+            else snprintf(row, sizeof(row), "%s", i == n ? "CONTROLS" : "BACK");
+            snprintf(buf, sizeof(buf), "%s %s\n", i == s_vrCursor ? ">" : " ", row);
+            t += buf;
+            if (i + 2 < 64) s_lineRow[i + 2] = i;
+        }
+    }
+    else if (s_open && s_page == CONTROLS)
+    {
+        t = std::string("CONTROLS  (TOUCH -> GAMECUBE PAD)\n\n");
+        t += pc_vr_controls_text();
+        t += "\n> BACK\n";
+        int lines = 0;
+        for (char c : t) lines += c == '\n';
+        if (lines - 1 < 64) s_lineRow[lines - 1] = 0;
+    }
+    else if (s_open && s_page == MAIN)
     {
         t = std::string("DEBUG MENU  (") + pc_debug_key_hint(PC_HINT_MENU) + " CLOSE)\n\n";
         const char* labels[ITEM_COUNT] = {
@@ -234,10 +311,12 @@ void build_overlay()
             "FORCE BOSS DAMAGE",
             "UNLOCK MOVIES, CREDITS", s_showCoords ? "COORDINATES: ON" : "COORDINATES: OFF", "CLOSE",
         };
-        for (int i = 0; i < ITEM_COUNT; i++)
+        for (int i = 0; i < main_count(); i++)
         {
-            snprintf(buf, sizeof(buf), "%s %s\n", i == s_cursor ? ">" : " ", labels[i]);
+            int item = main_item(i);
+            snprintf(buf, sizeof(buf), "%s %s\n", i == s_cursor ? ">" : " ", item == VRSETTINGS ? "VR SETTINGS" : labels[item]);
             t += buf;
+            if (i + 2 < 64) s_lineRow[i + 2] = i;
         }
     }
     else if (s_open && s_page == LEVELS)
@@ -257,6 +336,7 @@ void build_overlay()
             scene_text(scenes[s_sceneSel[i]], sc);
             snprintf(buf, sizeof(buf), "%s %-32.32s %s\n", i == s_levelCursor ? ">" : " ", name, sc);
             t += buf;
+            if (i - first + 2 < 64) s_lineRow[i - first + 2] = i;
         }
     }
     if (s_showCoords)
@@ -289,7 +369,9 @@ extern "C" void pc_debug_menu_toggle()
 {
     s_open = !s_open;
     s_page = MAIN;
-    if (s_open)
+    if (getenv("PC_VPAD")) // menu test log (virtual-pad runs only)
+        pc_log("[debug] menu %s", s_open ? "open" : "closed");
+    if (s_open && !vr_menu())
     {
         // Opening the menu is using a cheat: unlocks from here on stay off the
         // leaderboards (pc/docs/achievements.md).
@@ -334,6 +416,26 @@ extern "C" void pc_debug_coords_return()
     }
 }
 
+// The VR laser points at an overlay line: that row gets the cursor; a click
+// selects it (OK). Returns 1 on a row.
+extern "C" int pc_debug_menu_point(int line, int click)
+{
+    if (!s_open || line < 0 || line >= 64 || s_lineRow[line] < 0)
+        return 0;
+    int row = s_lineRow[line];
+    if (s_page == MAIN) s_cursor = row;
+    else if (s_page == LEVELS) s_levelCursor = row;
+    else if (s_page == VRSET) s_vrCursor = row;
+    if (click)
+    {
+        navigate(K_OK);
+        build_overlay();
+    }
+    else
+        build_overlay();
+    return 1;
+}
+
 // A menu key; returns nonzero if the open menu took it.
 extern "C" int pc_debug_menu_key(int key)
 {
@@ -342,6 +444,9 @@ extern "C" int pc_debug_menu_key(int key)
         return 0;
     }
     navigate((Key)key);
+    if (getenv("PC_VPAD"))
+        pc_log("[debug] menu key %d: page %d cursor %d/%d/%d%s", key, (int)s_page, s_cursor, s_levelCursor, s_vrCursor,
+               s_open ? "" : " (closed)");
     return 1;
 }
 

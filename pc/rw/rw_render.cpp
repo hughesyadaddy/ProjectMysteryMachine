@@ -1,6 +1,7 @@
 // Shared RenderWare renderer: render states, cameras, lighting, skinning,
 // world sectors, Im2D/Im3D and the debug overlay. Drawing goes through the
 // graphics backend (gpu.h): OpenGL on PC, citro3d on the New 3DS.
+#include "pc_vr.h"
 #include "rw_internal.h"
 #include "gpu.h"
 #include "pc_platform.h"
@@ -362,6 +363,10 @@ extern "C" int pc_game_wide_view(void); // the game: in play (zGameState.cpp)
 
 float pc_render_camera_widen(RwCamera* c)
 {
+    if (pc_vr_is_main_camera(c) && !(c && c->frameBuffer && c->frameBuffer->cType == rwRASTERTYPECAMERATEXTURE))
+    {
+        return 1.0f; // VR culls and draws with the eyes' own window (rw_camera)
+    }
     if (s_open)
     {
         gpu_set_wide(pc_game_wide_view() != 0);
@@ -472,6 +477,10 @@ void pc_render_begin_camera(RwCamera* c)
     v.pos.x = -v.pos.x;
     matrix16(&v, s_view);
     gpu_set_modelview(s_view);
+    if (!gpu_target() && pc_vr_is_main_camera(c))
+    {
+        gpu_vr_segment_begin(s_view, s_proj); // VR: record this view for the eyes
+    }
     if (stats_on())
     {
         static int n;
@@ -493,6 +502,7 @@ void pc_render_begin_camera(RwCamera* c)
 
 void pc_render_end_camera(RwCamera* c)
 {
+    gpu_vr_segment_end();
     s_cam = NULL;
     gpu_set_target(NULL);
 }
@@ -629,7 +639,8 @@ void pc_render_present()
     {
         pc_log("[trace] present");
     }
-    draw_overlay();
+    draw_overlay(); // in VR it lands in the HUD buffer
+    pc_vr_frame_end(); // VR: the eyes (world replay, HUD quad or theater), then present
     if (stats_on())
     {
         static int frame;
@@ -1604,10 +1615,12 @@ static void begin_2d()
     ortho(p, -extra, t ? (float)t->r.width : FB_W + extra, t ? (float)t->r.height : (float)FB_H, 0);
     gpu_set_projection(p);
     gpu_set_modelview(kIdentity);
+    gpu_vr_pause(true);
 }
 
 static void end_2d()
 {
+    gpu_vr_pause(false);
     gpu_set_projection(s_proj);
     gpu_set_modelview(s_view);
 }

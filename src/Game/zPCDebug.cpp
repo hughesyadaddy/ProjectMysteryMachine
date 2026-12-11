@@ -10,6 +10,7 @@
 #include "zScene.h"
 #include "xEnt.h"
 #include "xString.h"
+#include "pc_vr.h"
 
 xBase* zSceneFindObject(unsigned int gameID);
 void* xSTFindAsset(unsigned int aid, unsigned int* size);
@@ -356,8 +357,123 @@ int pc_dbg_toggle_orbitcam()
 extern "C" void pc_freecam_input(float dt, float* look, float* move);
 extern "C" void pc_freecam_mouse(int capture);
 
+// VR (pc/src/vr.cpp): what the game is doing, for the view mode (world,
+// theater, fades). Bits are PC_VRG_* in pc_vr.h.
+// (this file is inside an extern "C" block; the game's functions are C++)
+extern "C++" {
+signed int zGameModeGet();
+enum _GameOstrich
+{
+    eGameOstrich_Loading,
+    eGameOstrich_PlayingMovie,
+    eGameOstrich_InScene,
+    eGameOstrich_Total
+};
+_GameOstrich zGameGetOstrich();
+}
+
+extern "C" int pc_vr_game_flags(void)
+{
+    int f = 0;
+    _GameOstrich o = zGameGetOstrich();
+    int mode = zGameModeGet();
+    // In a level: playing (Game = 11) or its pause menu (Pause = 7, the world stays drawn).
+    if (globals.sceneCur && globals.player.ent.frame && o == eGameOstrich_InScene && (mode == 11 || mode == 7))
+    {
+        f |= PC_VRG_IN_SCENE;
+    }
+    if (mode != 11 && mode != 7)
+    {
+        f |= PC_VRG_FRONTEND;
+    }
+    if (zGameIsPaused())
+    {
+        f |= PC_VRG_PAUSED;
+    }
+    if (globals.cmgr)
+    {
+        f |= PC_VRG_CUTSCENE;
+    }
+    if (globals.camera.hi_cam.cam_type == eCamType_Path)
+    {
+        f |= PC_VRG_PATHCAM;
+    }
+    if (o == eGameOstrich_Loading)
+    {
+        f |= PC_VRG_LOADING;
+    }
+    if (o == eGameOstrich_PlayingMovie)
+    {
+        f |= PC_VRG_MOVIE;
+    }
+    if (!globals.player.ControlOn)
+    {
+        f |= PC_VRG_NOCONTROL;
+    }
+    if (sNoclip || sOrbitCam)
+    {
+        f |= PC_VRG_DEBUGCAM;
+    }
+    if (sNoclip)
+    {
+        f |= PC_VRG_NOCLIP;
+    }
+    if (zGameStateGet() != 1)
+    {
+        f |= PC_VRG_NOTPLAYING;
+    }
+    return f;
+}
+
 extern "C" void pc_dbg_camera(_xMat4x3* m, float dt)
 {
+    // VR (opt-in): the comfort rig owns the camera in play, noclip included (M8: it flies on the rig, the
+    // head looks, nothing pitches the view); the F7 free camera keeps its own (flat) behaviour.
+    if (pc_vr_on())
+    {
+        pc_vr_observe_camera((const float*)m);
+    }
+    if (pc_vr_on() && !sOrbitCam && globals.sceneCur && globals.player.ent.frame && zGameStateGet() == 1 &&
+        !zGameIsPaused())
+    {
+        sCamActive = 0;
+        sNoclipVel.x = sNoclipVel.y = sNoclipVel.z = 0.0f;
+        sNoclipFacingValid = 0;
+        if (pc_vr_rig_camera((float*)m, (const float*)&globals.player.ent.frame->mat.pos, dt))
+        {
+            if (sNoclip)
+            {
+                // Gamepad / keyboard (freecam.cpp; its look is ignored) and Touch, the stronger wins; forward and
+                // strafe follow the rig camera's yaw (the head's, like walking); up / down from the triggers.
+                float look[2], move[4], tm[4];
+                pc_freecam_input(dt, look, move);
+                pc_vr_noclip_input(tm);
+                for (int i = 0; i < 3; i++)
+                {
+                    if (fabsf(tm[i]) > fabsf(move[i])) move[i] = tm[i];
+                }
+                if (tm[3] != 0.0f) move[3] = 1.0f;
+                float fx = m->at.x, fz = m->at.z;
+                float fl = sqrtf(fx * fx + fz * fz);
+                if (fl > 1e-4f)
+                {
+                    fx /= fl, fz /= fl;
+                }
+                float speed = move[3] != 0.0f ? 30.0f : 10.0f;
+                // screen right is (-fz, 0, fx) here, as in the free camera below
+                sNoclipVel.x = (fx * move[0] - fz * move[1]) * speed;
+                sNoclipVel.y = move[2] * speed;
+                sNoclipVel.z = (fz * move[0] + fx * move[1]) * speed;
+                float hx = sNoclipVel.x, hz = sNoclipVel.z;
+                if (hx * hx + hz * hz > 0.01f)
+                {
+                    sNoclipFacing = atan2f(hx, hz);
+                    sNoclipFacingValid = 1;
+                }
+            }
+            return;
+        }
+    }
     int want = (sNoclip || sOrbitCam) && globals.sceneCur && globals.player.ent.frame && zGameStateGet() == 1 &&
                !zGameIsPaused() && (sNoclip || globals.player.ControlOn);
     sNoclipVel.x = sNoclipVel.y = sNoclipVel.z = 0.0f;

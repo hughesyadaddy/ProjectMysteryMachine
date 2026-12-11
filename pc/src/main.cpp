@@ -1,5 +1,6 @@
 // PC entry point: sets up the platform, then runs the game's main loop.
 #define SDL_MAIN_HANDLED
+#include "pc_vr.h"
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +45,14 @@ static const char* log_directory()
     if (!dir[0])
     {
         char appdata[MAX_PATH];
-        if (GetEnvironmentVariableA("APPDATA", appdata, MAX_PATH) && appdata[0])
+        char over[MAX_PATH];
+        // PC_LOG_DIR=<folder>: test runs keep their log and crash reports
+        // there, never in the player's %APPDATA% log folder.
+        if (GetEnvironmentVariableA("PC_LOG_DIR", over, MAX_PATH) && over[0])
+        {
+            _snprintf(dir, sizeof(dir), "%s", over);
+        }
+        else if (GetEnvironmentVariableA("APPDATA", appdata, MAX_PATH) && appdata[0])
         {
             _snprintf(dir, sizeof(dir), "%s\\ProjectMysteryMachine\\logs", appdata);
         }
@@ -382,6 +390,18 @@ extern "C" void pc_fptrap()
 
 int main(int argc, char** argv)
 {
+    // --vr: VR mode (opt-in; [vr] enabled = 1 does the same).
+    for (int i = 1; i < argc; i++)
+    {
+        if (!strcmp(argv[i], "--vr"))
+        {
+            pc_vr_request(1);
+        }
+        else if (!strcmp(argv[i], "--flat"))
+        {
+            pc_vr_request(0); // scooby_vr.exe without VR
+        }
+    }
     pc_log_init();
     // Recomp Achievements: opens the launcher's channel if there is one.
     pc_achievements_init();

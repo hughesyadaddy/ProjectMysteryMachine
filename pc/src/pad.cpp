@@ -6,6 +6,7 @@
 // Shift = B, E = X, R = Y, Enter = Start, Q = L, Tab = R, F = Z, number pad
 // 8/2/4/6 = D-pad; on a controller A/B/X/Y as labelled, triggers = L/R, right
 // shoulder = Z, left stick = stick, right stick = C-stick.
+#include "pc_vr.h"
 #include "pc_platform.h"
 
 #include <SDL.h>
@@ -37,6 +38,36 @@ enum { PAD_ERR_NONE = 0, PAD_ERR_NO_CONTROLLER = -1 };
 
 static SDL_GameController* s_ctrl;
 
+// M10: in VR every attached game controller counts, not only the first one SDL lists (a Steam Link / SteamVR session
+// can list a virtual pad ahead of the real one, and then Start, A, B ... from the real pad never arrived). Flat keeps
+// the first controller only.
+static SDL_GameController* s_pads[8];
+static int s_numPads;
+static void scan_pads()
+{
+    static unsigned int lastScan;
+    const unsigned int now = pc_ticks_ms();
+    const bool rescan = !lastScan || now - lastScan >= 1000;
+    if (rescan)
+        lastScan = now ? now : 1;
+    int n = 0;
+    for (int i = 0; i < SDL_NumJoysticks() && n < 8; i++)
+    {
+        if (!SDL_IsGameController(i))
+            continue;
+        SDL_GameController* c = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
+        if (!c && rescan)
+        {
+            c = SDL_GameControllerOpen(i);
+            if (c)
+                pc_log("[pad] VR: also reading controller %d: %s", i, SDL_GameControllerName(c));
+        }
+        if (c)
+            s_pads[n++] = c;
+    }
+    s_numPads = n;
+}
+
 static void open_controller()
 {
     if (s_ctrl && SDL_GameControllerGetAttached(s_ctrl))
@@ -58,9 +89,102 @@ static void open_controller()
     }
 }
 
+// Tests: PC_VPAD="sec:name=value,..." drives a virtual SDL game controller (names: a b x y back guide start
+// l3 r3 lb rb up down left right, lx ly rx ry lt rt as -1..1 / 0..1), and the real pads are not opened
+// (hidden test runs never read or rumble Duff's controller: PC_HIDDEN does the same without a virtual pad).
+static SDL_Joystick* s_vjoy;
+static int s_vjoyIndex = -1;
+
+static void vpad_tick()
+{
+    static const char* script = getenv("PC_VPAD");
+    if (!s_vjoy || !script)
+    {
+        return;
+    }
+    static const char* bn[] = { "a", "b", "x", "y", "back", "guide", "start", "l3", "r3", "lb", "rb", "up", "down", "left", "right" };
+    static const char* an[] = { "lx", "ly", "rx", "ry", "lt", "rt" };
+    float now = pc_ticks_ms() / 1000.0f;
+    static float b[15], ax[6];
+    for (const char* q = script; q && *q;)
+    {
+        float at = 0, v = 0;
+        char name[16] = { 0 };
+        if (sscanf(q, "%f:%15[a-z0-9]=%f", &at, name, &v) == 3 && at <= now)
+        {
+            for (int i = 0; i < 15; i++)
+                if (!strcmp(name, bn[i])) b[i] = v;
+            for (int i = 0; i < 6; i++)
+                if (!strcmp(name, an[i])) ax[i] = v;
+        }
+        q = strchr(q, ',');
+        q = q ? q + 1 : NULL;
+    }
+    // "f5": a test-only F5 key event pushed into this process's own SDL queue (the flat noclip keybind).
+    static float f5, f5prev;
+    for (const char* q = script; q && *q;)
+    {
+        float at = 0, v = 0;
+        if (sscanf(q, "%f:f5=%f", &at, &v) == 2 && at <= now)
+            f5 = v;
+        q = strchr(q, ',');
+        q = q ? q + 1 : NULL;
+    }
+    if (f5 > 0.5f && f5prev <= 0.5f)
+    {
+        SDL_Event e;
+        memset(&e, 0, sizeof(e));
+        e.type = SDL_KEYDOWN;
+        e.key.keysym.sym = SDLK_F5;
+        e.key.keysym.scancode = SDL_SCANCODE_F5;
+        SDL_PushEvent(&e);
+        pc_log("[pad] test: F5 pushed");
+    }
+    f5prev = f5;
+    for (int i = 0; i < 15; i++)
+        SDL_JoystickSetVirtualButton(s_vjoy, i, b[i] > 0.5f);
+    for (int i = 0; i < 6; i++)
+    {
+        float v = i >= 4 ? (ax[i] * 2.0f - 1.0f) : (i == 1 || i == 3 ? -ax[i] : ax[i]); // SDL: Y down, triggers -1..1
+        v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
+        SDL_JoystickSetVirtualAxis(s_vjoy, i, (Sint16)(v * 32767.0f));
+    }
+}
+
 int PADInit()
 {
+    const bool test = getenv("PC_VPAD") || getenv("PC_HIDDEN");
+    if (test)
+    {
+        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+        SDL_SetHint(SDL_HINT_DIRECTINPUT_ENABLED, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
+    }
+    // M8: in VR the window is hidden or behind the headset, and SDL drops controller input while it has no
+    // focus, so the gamepad did nothing in VR. Flat keeps SDL's default (input only while focused).
+    if (pc_vr_wanted() || getenv("PC_VPAD_BG"))
+    {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    }
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC);
+    if (getenv("PC_VPAD"))
+    {
+        if (getenv("PC_VPAD_DUD"))
+        {
+            // Test: an idle virtual pad listed before the real one (the case the union of controllers fixes).
+            int d = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 6, 15, 0);
+            pc_log("[pad] test: idle virtual pad first (index %d)", d);
+        }
+        s_vjoyIndex = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 6, 15, 0);
+        s_vjoy = s_vjoyIndex >= 0 ? SDL_JoystickOpen(s_vjoyIndex) : NULL;
+        pc_log("[pad] virtual test controller %s (index %d)", s_vjoy ? "attached" : SDL_GetError(), s_vjoyIndex);
+        vpad_tick();
+        SDL_PumpEvents();
+    }
+    pc_log("[pad] %s; background input %s", test ? "test run: real controllers not opened" : "real controllers",
+           SDL_GetHintBoolean(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, SDL_FALSE) ? "on (VR)" : "off (flat)");
     open_controller();
     return 1;
 }
@@ -70,6 +194,7 @@ int PADRecalibrate(unsigned int mask) { return 1; }
 
 void PADControlMotor(int chan, unsigned int command)
 {
+    pc_vr_rumble(chan, command); // VR: haptics log and Touch rumble (nothing when flat)
     if (s_ctrl && chan == 0)
     {
         if (command == 1)
@@ -191,9 +316,27 @@ unsigned int PADRead(PADStatus* status)
     {
         status[i].err = PAD_ERR_NO_CONTROLLER;
     }
+    vpad_tick();
     SDL_PumpEvents();
     open_controller();
     PADStatus& p = status[0];
+    // VR: the gamepad's stick clicks for the noclip combo (vr.cpp reads them with Touch's).
+    SDL_GameController* pads[8];
+    int np = 0;
+    if (pc_vr_on())
+    {
+        scan_pads();
+        for (int i = 0; i < s_numPads; i++)
+            pads[np++] = s_pads[i];
+    }
+    else if (s_ctrl)
+        pads[np++] = s_ctrl;
+    int thumbs = 0;
+    for (int pi = 0; pi < np; pi++)
+        thumbs |= (SDL_GameControllerGetButton(pads[pi], SDL_CONTROLLER_BUTTON_LEFTSTICK) ? 1 : 0) |
+                  (SDL_GameControllerGetButton(pads[pi], SDL_CONTROLLER_BUTTON_RIGHTSTICK) ? 2 : 0);
+    pc_vr_pad_thumbs(thumbs);
+    pc_vr_input_tick(); // VR: Touch menu hold / recenter / menu navigation
     if (pc_debug_menu_active())
     {
         return 0x80000000; // the debug menu has the keyboard and controller
@@ -211,17 +354,18 @@ unsigned int PADRead(PADStatus* status)
         {
             down |= k[sc] != 0;
         }
-        if (s_ctrl && a.mask)
+        for (int pi = 0; a.mask && pi < np; pi++)
         {
+            SDL_GameController* pc = pads[pi];
             if (s_bind[i].button != SDL_CONTROLLER_BUTTON_INVALID)
             {
-                down |= SDL_GameControllerGetButton(s_ctrl, s_bind[i].button) != 0;
+                down |= SDL_GameControllerGetButton(pc, s_bind[i].button) != 0;
             }
             else if (s_bind[i].axis != SDL_CONTROLLER_AXIS_INVALID)
             {
                 // An axis as a button: pressed past most of its travel; L and
                 // R also take its analog value.
-                int v = SDL_GameControllerGetAxis(s_ctrl, s_bind[i].axis) / 128;
+                int v = SDL_GameControllerGetAxis(pc, s_bind[i].axis) / 128;
                 v = v < 0 ? -v : v;
                 down |= v > 200;
                 if (a.mask == PAD_TRIGGER_L && v > tl)
@@ -263,9 +407,9 @@ unsigned int PADRead(PADStatus* status)
     sy = sy > 127 ? 127 : sy < -127 ? -127 : sy;
     cx = cx > 127 ? 127 : cx < -127 ? -127 : cx;
     cy = cy > 127 ? 127 : cy < -127 ? -127 : cy;
-    if (s_ctrl)
+    for (int pi = 0; pi < np; pi++)
     {
-        SDL_GameController* c = s_ctrl;
+        SDL_GameController* c = pads[pi];
         SDL_GameControllerAxis mx = s_swapSticks ? SDL_CONTROLLER_AXIS_RIGHTX : SDL_CONTROLLER_AXIS_LEFTX;
         SDL_GameControllerAxis my = s_swapSticks ? SDL_CONTROLLER_AXIS_RIGHTY : SDL_CONTROLLER_AXIS_LEFTY;
         SDL_GameControllerAxis ox = s_swapSticks ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_RIGHTX;
@@ -283,6 +427,7 @@ unsigned int PADRead(PADStatus* status)
     pc_autopad(&b, &ax, &ay);
     sx = ax;
     sy = ay;
+    pc_vr_pad(&b, &sx, &sy, &cx, &cy); // VR: C-stick snap turns (nothing when flat)
     if (pc_dbg_noclip_on())
     {
         // Noclip flies from pc/src/freecam.cpp; keep Scooby from jumping and

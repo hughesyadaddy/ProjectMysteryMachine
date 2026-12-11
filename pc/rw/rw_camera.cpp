@@ -1,6 +1,8 @@
 // RenderWare cameras: view matrix, frustum, begin/end update, clear, present.
 #include "rw_internal.h"
 
+#include "pc_vr.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -17,14 +19,14 @@ static void normalize_plane(RwPlane* p)
 }
 
 // Rebuild world-space frustum planes (normals point outwards) and corners.
-static void camera_update_frustum(RwCamera* c)
+static void camera_update_frustum(RwCamera* c, const RwMatrix* cullM)
 {
     RwFrame* f = (RwFrame*)c->object.object.parent;
     if (!f)
     {
         return;
     }
-    const RwMatrix* m = RwFrameGetLTM(f);
+    const RwMatrix* m = cullM ? cullM : RwFrameGetLTM(f);
     // As wide as the renderer draws it (a widescreen game area shows more).
     float vx = c->viewWindow.x * pc_render_camera_widen(c), vy = c->viewWindow.y;
     float ox = c->viewOffset.x, oy = c->viewOffset.y;
@@ -106,16 +108,35 @@ static void camera_update_frustum(RwCamera* c)
     }
 }
 
+// VR: the main camera culls and draws from the head (pc_vr_cull_override)
+// with a view window wide enough for both eyes; the game's own window comes
+// back at camera_end.
+static RwCamera* s_vrCam;
+static RwV2d s_vrSavedWindow;
+static RwMatrix s_vrCullM;
+
 static RwCamera* camera_begin(RwCamera* c)
 {
     _rwFrameSyncDirty();
     rwGlobals()->curCamera = c;
     RwFrame* f = (RwFrame*)c->object.object.parent;
+    const RwMatrix* cullM = NULL;
+    float m16[16], vw[2];
+    if (f && pc_vr_cull_override(c, m16, vw))
+    {
+        memcpy(&s_vrCullM, m16, sizeof(s_vrCullM));
+        s_vrCullM.flags = rwMATRIXTYPEORTHONORMAL;
+        cullM = &s_vrCullM;
+        s_vrCam = c;
+        s_vrSavedWindow = c->viewWindow;
+        c->viewWindow.x = vw[0];
+        c->viewWindow.y = vw[1];
+    }
     if (f)
     {
-        RwMatrixInvert(&c->viewMatrix, RwFrameGetLTM(f));
+        RwMatrixInvert(&c->viewMatrix, cullM ? cullM : RwFrameGetLTM(f));
     }
-    camera_update_frustum(c);
+    camera_update_frustum(c, cullM);
     rwGlobals()->renderFrame++;
     c->renderFrame = rwGlobals()->renderFrame;
     pc_render_begin_camera(c);
@@ -124,6 +145,11 @@ static RwCamera* camera_begin(RwCamera* c)
 
 static RwCamera* camera_end(RwCamera* c)
 {
+    if (s_vrCam == c)
+    {
+        c->viewWindow = s_vrSavedWindow;
+        s_vrCam = NULL;
+    }
     pc_render_end_camera(c);
     rwGlobals()->curCamera = NULL;
     return c;

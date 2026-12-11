@@ -102,6 +102,26 @@ target_compile_options(scooby_pc PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>
 # PC sources; the executables below link it again for real.
 target_link_libraries(scooby_pc PRIVATE scoobygame SDL2::SDL2 rl_achievements)
 
+# VR: PC_VR_FAST_REPLAY=ON builds the renderer (pc/rw/gpu_gl.cpp, which replays
+# the frame per eye) with -O2; off keeps the port's -O0 everywhere.
+option(PC_VR_FAST_REPLAY "Optimise the renderer for the per-eye replay" OFF)
+if(PC_VR_FAST_REPLAY)
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/rw/gpu_gl.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+endif()
+
+# VR headset backend (optional): questvr's static library and OpenXR loader.
+# Without it VR runs on the in-process mock only; with it and no runtime the
+# game plays flat.
+set(PC_QUESTVR_DIR "" CACHE PATH "questvr install prefix (empty: no questvr backend)")
+set(PC_QUESTVR_LIBS "")
+if(PC_QUESTVR_DIR)
+    find_package(questvr REQUIRED PATHS ${PC_QUESTVR_DIR} NO_DEFAULT_PATH)
+    message(STATUS "questvr: ${PC_QUESTVR_DIR}")
+    target_compile_definitions(scooby_pc PRIVATE PC_HAVE_QUESTVR=1 PC_VR_DEFAULT=1)
+    target_link_libraries(scooby_pc PRIVATE questvr::questvr)
+    set(PC_QUESTVR_LIBS questvr::questvr opengl32 advapi32)
+endif()
+
 add_executable(scooby $<TARGET_OBJECTS:scooby_pc>)
 # PC_EXE_NAME lets a test build link while the normal exe is running.
 set(PC_EXE_NAME "scooby" CACHE STRING "Output name of the executable")
@@ -132,7 +152,7 @@ target_include_directories(scooby_pc PRIVATE ${PC_FFMPEG_INCLUDE})
 # -mwindows sets the GUI subsystem: main() still runs, but Windows never
 # creates a console for the game.
 target_link_options(scooby PRIVATE -mwindows ${PC_REPRODUCIBLE_LINK})
-target_link_libraries(scooby PRIVATE scoobygame SDL2::SDL2 opengl32 rl_achievements
+target_link_libraries(scooby PRIVATE scoobygame SDL2::SDL2 opengl32 rl_achievements ${PC_QUESTVR_LIBS}
     ${PC_FFMPEG_LIBS} ${PC_LARGE_ADDRESS})
 # Link the GCC runtime statically. scooby.exe then needs only SDL2.dll; the
 # launcher's C++ runtime still imports libwinpthread-1.dll, which package.py
@@ -146,7 +166,7 @@ target_link_options(scooby PRIVATE -static-libgcc -static-libstdc++
 # copies scooby.exe and scooby_launcher.exe).
 add_executable(scooby_debug $<TARGET_OBJECTS:scooby_pc>)
 set_target_properties(scooby_debug PROPERTIES OUTPUT_NAME "${PC_EXE_NAME}_debug")
-target_link_libraries(scooby_debug PRIVATE scoobygame SDL2::SDL2 opengl32 rl_achievements
+target_link_libraries(scooby_debug PRIVATE scoobygame SDL2::SDL2 opengl32 rl_achievements ${PC_QUESTVR_LIBS}
     ${PC_FFMPEG_LIBS} ${PC_LARGE_ADDRESS})
 target_link_options(scooby_debug PRIVATE -static-libgcc -static-libstdc++
     -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic

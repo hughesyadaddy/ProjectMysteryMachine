@@ -4,6 +4,7 @@
 #include "zScene.h"
 
 #include "iSnd.h"
+#include "pc_vr.h"
 
 extern "C" {
 // TODO: unidentified iSnd function (1 when the console is in stereo mode)
@@ -257,6 +258,8 @@ void xSndSetFrame(_xVec3* right, _xVec3* up, _xVec3* at, _xVec3* pos, float radi
     xVec3Copy(&gSnd.at, at);
     xVec3Copy(&gSnd.nearpos, pos);
     gSnd.radius2 = radius <= 0.0f ? 1000000.0f : radius * radius;
+    // VR: the listener is the head, not the game camera (flat: no-op).
+    pc_vr_listener(&gSnd.right.x, &gSnd.up.x, &gSnd.at.x, &gSnd.nearpos.x);
 }
 
 void xSndSetFrameFar(_xVec3* pos)

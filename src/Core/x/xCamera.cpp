@@ -7,6 +7,9 @@
 #include "xstransvc.h"
 #include "iMath.h"
 #include "zGlobals.h"
+#ifdef PC_PORT
+#include "pc_vr.h"
+#endif
 
 // Functions are in reverse DOL order (-inline deferred emits last to first).
 extern "C" void* memcpy(void* dst, const void* src, unsigned int n);
@@ -1039,6 +1042,38 @@ void xCameraRunState(_tagxCamFrame* cam, float seconds)
     xCameraSeeThru(cam, c);
 }
 
+#ifdef PC_PORT
+// VR rig boom (pc/src/vr.cpp): a ray against the camera's collision world,
+// as xCameraShoulderState casts it.
+static _xEnv* sPcCamEnv;
+
+extern "C" float pc_cam_env_ray(const float* origin, const float* dir, float maxT)
+{
+    if (!sPcCamEnv || maxT <= 0.0f)
+    {
+        return maxT;
+    }
+    _xRay3 ray;
+    _xCollis collis;
+    memset(&collis, 0, sizeof(_xCollis));
+    ray.origin.x = origin[0];
+    ray.origin.y = origin[1];
+    ray.origin.z = origin[2];
+    ray.dir.x = dir[0];
+    ray.dir.y = dir[1];
+    ray.dir.z = dir[2];
+    ray.max_t = maxT;
+    ray.min_t = 0.1f;
+    ray.flags = 0xC00;
+    iRayHitsCamEnv(&ray, sPcCamEnv, &collis);
+    if ((collis.flags & 0x1) && collis.dist < maxT)
+    {
+        return collis.dist;
+    }
+    return maxT;
+}
+#endif
+
 void xCameraUpdate(_tagxCamFrame* cam, float seconds)
 {
     if (!zGameIsPaused())
@@ -1049,6 +1084,8 @@ void xCameraUpdate(_tagxCamFrame* cam, float seconds)
         }
         xCameraRunState(cam, seconds);
 #ifdef PC_PORT
+        sPcCamEnv = cam->env;
+        pc_vr_note_main_camera(cam->lo_cam);
         pc_dbg_camera(&cam->hi_cam.mat, seconds);
 #endif
         iCameraUpdatePos(cam->lo_cam, &cam->hi_cam.mat);
