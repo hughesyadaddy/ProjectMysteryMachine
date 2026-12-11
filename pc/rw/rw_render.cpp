@@ -236,7 +236,13 @@ RwInt32 RwRenderStateSet(RwInt32 state, void* value)
     case rwRENDERSTATEDESTBLEND: s_rs.dstBlend = (int)v; break;
     case rwRENDERSTATEVERTEXALPHAENABLE: s_rs.vertexAlpha = (int)v; break;
     case rwRENDERSTATEFOGENABLE: s_rs.fogEnable = (int)v; break;
-    case rwRENDERSTATEFOGCOLOR: memcpy(&s_rs.fogColor, &v, 4); break;
+    case rwRENDERSTATEFOGCOLOR:
+    {
+        // Packed RGBA in the low 32 bits of the pointer-sized value (any pointer width/endianness).
+        RwUInt32 c = (RwUInt32)(uintptr_t)value;
+        memcpy(&s_rs.fogColor, &c, 4);
+        break;
+    }
     case rwRENDERSTATECULLMODE: s_rs.cullMode = (int)v; break;
     case rwRENDERSTATEALPHATESTFUNCTION: s_rs.alphaFunc = (int)v; break;
     case rwRENDERSTATEALPHATESTFUNCTIONREF: s_rs.alphaRef = (int)v; break;
@@ -260,7 +266,13 @@ RwInt32 RwRenderStateGet(RwInt32 state, void* value)
     case rwRENDERSTATEDESTBLEND: v = s_rs.dstBlend; break;
     case rwRENDERSTATEVERTEXALPHAENABLE: v = s_rs.vertexAlpha; break;
     case rwRENDERSTATEFOGENABLE: v = s_rs.fogEnable; break;
-    case rwRENDERSTATEFOGCOLOR: memcpy(&v, &s_rs.fogColor, 4); break;
+    case rwRENDERSTATEFOGCOLOR:
+    {
+        RwUInt32 c;
+        memcpy(&c, &s_rs.fogColor, 4);
+        v = (intptr_t)c;
+        break;
+    }
     case rwRENDERSTATECULLMODE: v = s_rs.cullMode; break;
     case rwRENDERSTATEALPHATESTFUNCTION: v = s_rs.alphaFunc; break;
     case rwRENDERSTATEALPHATESTFUNCTIONREF: v = s_rs.alphaRef; break;

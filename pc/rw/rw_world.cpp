@@ -63,8 +63,16 @@ static RpSector* read_sector(RwStream* s, RpWorld* w, RwUInt32 format, int numTe
     std::vector<RwUInt8> st(slen);
     RwStreamRead(s, st.data(), slen);
     const RwUInt8* d = st.data();
+    // On-disc sector structs are fixed 32-bit fields (little-endian RW chunk
+    // payloads), parsed field by field into the native (possibly 64-bit) sector;
+    // never copied as a whole, so the pointer width does not matter here.
     if (h.type == rwID_PLANESECT)
     {
+        if (slen < 24)
+        {
+            pc_log("[rw] plane sector struct too short (%u bytes)", (unsigned)slen);
+            return NULL;
+        }
         RpPlaneSector* p = (RpPlaneSector*)rwCalloc(1, sizeof(RpPlaneSector));
         p->type = (RwInt32)rd32(d);
         p->value = rdf(d + 4);
@@ -79,10 +87,27 @@ static RpSector* read_sector(RwStream* s, RpWorld* w, RwUInt32 format, int numTe
         RwStreamSkip(s, h.length - slen - 12);
         return NULL;
     }
+    if (slen < 44)
+    {
+        pc_log("[rw] atomic sector struct too short (%u bytes)", (unsigned)slen);
+        RwStreamSkip(s, h.length - slen - 12);
+        return NULL;
+    }
     RpWorldSector* sec = (RpWorldSector*)rwCalloc(1, sizeof(RpWorldSector) + 0x20);
     sec->type = rpWORLDSECTOR_TYPE;
     sec->matListWindowBase = (RwUInt16)rd32(d);
     RwInt32 np = (RwInt32)rd32(d + 4), nv = (RwInt32)rd32(d + 8);
+    {
+        // Counts come from the file: check the payload holds them before reading.
+        uint64_t perVert = 12 + ((format & rpGEOMETRYNORMALS) ? 4 : 0) + ((format & rpGEOMETRYPRELIT) ? 4 : 0) +
+                           8 * (uint64_t)(numTexSets > 0 ? numTexSets : 0);
+        uint64_t need = 44 + (nv > 0 ? (uint64_t)nv * perVert : 0) + (np > 0 ? (uint64_t)np * 8 : 0);
+        if (np < 0 || nv < 0 || np > 0xFFFF || nv > 0xFFFF || need > slen)
+        {
+            pc_log("[rw] atomic sector: %d polys, %d verts do not fit its %u-byte struct", np, nv, (unsigned)slen);
+            np = nv = 0;
+        }
+    }
     sec->numPolygons = (RwUInt16)np;
     sec->numVertices = (RwUInt16)nv;
     sec->boundingBox.inf.x = rdf(d + 12);
@@ -202,6 +227,14 @@ RpWorld* RpWorldStreamRead(RwStream* s)
     std::vector<RwUInt8> st(len);
     RwStreamRead(s, st.data(), len);
     const RwUInt8* d = st.data();
+    // World struct: rootIsWorldSector, inverse origin (3 floats), [surface props
+    // (3 floats) before 3.4], then numTriangles, numVertices, numPlaneSectors,
+    // numWorldSectors, colSectorSize, format: all fixed 32-bit fields.
+    if (len < (ver < 0x34000 ? 52u : 40u))
+    {
+        pc_log("[rw] world struct too short (%u bytes)", (unsigned)len);
+        return NULL;
+    }
     PcWorld* p = (PcWorld*)RpWorldCreate(NULL);
     RpWorld* w = &p->w;
     w->worldOrigin.x = -rdf(d + 4);
