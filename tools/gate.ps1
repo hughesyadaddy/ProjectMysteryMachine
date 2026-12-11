@@ -103,6 +103,9 @@ function Build([string]$name, [string]$bin, [string[]]$extra) {
         $cc = Join-Path $bin "ccache.exe"
         if (Test-Path $cc) {
             $env:CCACHE_DIR = Join-Path (Split-Path $BuildRoot) "ccache"
+            # Preprocessor mode: direct mode misses __has_include of a header that
+            # appears later (fmv.cpp FFmpeg detection) and serves a stale object.
+            $env:CCACHE_NODIRECT = "1"
             $cfgArgs += @("-DCMAKE_C_COMPILER_LAUNCHER=$cc", "-DCMAKE_CXX_COMPILER_LAUNCHER=$cc")
         }
         & cmake @cfgArgs *> $log
