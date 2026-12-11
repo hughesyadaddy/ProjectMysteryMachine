@@ -1,10 +1,15 @@
 #ifndef XMEMMGR_H
 #define XMEMMGR_H
 
+#include "xUPtr.h"
+
+// Addresses are UPtr (pointer sized): 4 bytes on GameCube and 32-bit PC, so
+// the offsets in the comments are the 32-bit layout.
+
 class xMemArea_tag
 {
 public:
-    unsigned int addr;
+    UPtr addr;
     unsigned int size;
     unsigned int flags;
 };
@@ -21,14 +26,14 @@ public:
 class xMemBlock_tag
 {
 public:
-    unsigned int addr;
+    UPtr addr;
     unsigned int size;
 };
 
 class xHeapState_tag
 {
 public:
-    unsigned int curr;
+    UPtr curr;
     unsigned short blk_ct;
     unsigned short pad;
     unsigned int used;
@@ -39,7 +44,7 @@ class xMemHeap_tag
 {
 public:
     unsigned int flags;           // 0x0
-    unsigned int hard_base;       // 0x4
+    UPtr hard_base;               // 0x4
     unsigned int size;            // 0x8
     signed short opp_heap[2];     // 0xC
     xHeapState_tag state[8];      // 0x10
@@ -53,10 +58,10 @@ class xMemBlkInfo_tag
 {
 public:
     xMemBlock_tag* header;
-    unsigned int pre;
-    unsigned int block;
-    unsigned int post;
-    unsigned int curr;
+    UPtr pre;
+    UPtr block;
+    UPtr post;
+    UPtr curr;
     unsigned int waste;
     unsigned int total;
 };

@@ -1,13 +1,17 @@
+#include "xUPtr.h"
 #include "isavegame.h"
 #include "xMemMgr.h"
 #include "zGlobals.h"
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned int n);
-void* memset(void* dst, int c, unsigned int n);
-int memcmp(const void* a, const void* b, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memcpy(void* dst, const void* src, size_t n);
+void* memset(void* dst, int c, size_t n);
+int memcmp(const void* a, const void* b, size_t n);
 char* strcpy(char* dst, const char* src);
-char* strncpy(char* dst, const char* src, unsigned int n);
+char* strncpy(char* dst, const char* src, size_t n);
 unsigned int strlen(const char* s);
 int sprintf(char* s, const char* format, ...);
 
@@ -1032,7 +1036,7 @@ signed int iSGSaveFile(st_ISGSESSION* isgdata, const char* fname, char* data, si
     signed int allocsize = iconsize + 0x1F;
     void* alloc = xMemPushTemp(allocsize);
     memset(alloc, 0, allocsize);
-    icondata = (char*)((unsigned int)alloc + 0x1F & 0xFFFFFFE0);
+    icondata = PTR_ALIGN_UP(char*, alloc, 0x20);
 
     memcpy(iSG_bfr_icondata(icondata, &statA, label, mcdata->sectorSize), data, n);
     fn_80016768();
@@ -1142,14 +1146,14 @@ signed int iSGReadLeader(st_ISGSESSION* isgdata, const char* fname, char* databu
     fn_80016768();
     signed int iconsize = iSG_cubeicon_size(data->chan, data->sectorSize);
     signed int sectorsize200 = ALIGN_THING(data->sectorSize, 0x200);
-    if ((signed int)databuf % 32 != 0 || numbytes % sectorsize200 != 0)
+    if ((UPtr)databuf % 32 != 0 || numbytes % sectorsize200 != 0)
     {
         signed int tmpsize = (numbytes + 0x1FF & ~0x1FF);
         signed int allocsize = tmpsize + 0x1F;
         alloc = xMemPushTemp(allocsize);
         memset(alloc, 0, allocsize);
         bufsize = tmpsize;
-        readbuf = (char*)((unsigned int)alloc + 0x1F & ~0x1F);
+        readbuf = PTR_ALIGN_UP(char*, alloc, 0x20);
     }
     else
     {
@@ -1507,7 +1511,7 @@ static signed int iSG_curKosher(CARDStat* stat, CARDFileInfo* info)
         char stuff[0x200] = { 0 };
         sprintf(stuff, "SCOOBY-DOO:NIGHTOF100FRIGHTS::RyanNeilDan");
         void* alloc = xMemPushTemp(0x3E00 + 0x1F);
-        char* buf = (char*)((unsigned int)alloc + 0x1F & ~0x1F);
+        char* buf = PTR_ALIGN_UP(char*, alloc, 0x20);
 
         signed long result;
         do
@@ -1684,22 +1688,22 @@ static signed int iSG_tpl_unpack(st_ISG_TPL_TEXPALETTE* tpl)
         return 0;
     }
 
-    tpl->unk_8 = (st_ISG_TPL_TEX*)((unsigned int)tpl + (unsigned int)tpl->unk_8);
+    tpl->unk_8 = (st_ISG_TPL_TEX*)((UPtr)tpl + (UPtr)tpl->unk_8);
     for (unsigned int i = 0; i < tpl->count; i++)
     {
         st_ISG_TPL_TEX* tex = &tpl->unk_8[i];
         if (tex->unk_0)
         {
-            tex->unk_0 = (st_ISG_TPL_TEX::UnkIn*)((unsigned int)tpl + (unsigned int)tex->unk_0);
+            tex->unk_0 = (st_ISG_TPL_TEX::UnkIn*)((UPtr)tpl + (UPtr)tex->unk_0);
             if (tex->unk_0->unk_23 == 0)
             {
-                tex->unk_0->unk_8 = (void*)((unsigned int)tpl + (unsigned int)tex->unk_0->unk_8);
+                tex->unk_0->unk_8 = (void*)((UPtr)tpl + (UPtr)tex->unk_0->unk_8);
                 tex->unk_0->unk_23 = 1;
             }
         }
         if (tex->unk_4)
         {
-            tex->unk_4 = (st_ISG_TPL_TEX::UnkOut*)((unsigned int)tpl + (unsigned int)tex->unk_4);
+            tex->unk_4 = (st_ISG_TPL_TEX::UnkOut*)((UPtr)tpl + (UPtr)tex->unk_4);
             if (tex->unk_4->unk_2 == 0)
             {
                 tex->unk_4->unk_8 = tpl;

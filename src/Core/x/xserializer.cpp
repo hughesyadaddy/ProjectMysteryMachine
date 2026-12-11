@@ -1,7 +1,11 @@
+#include "xUPtr.h"
 #include "xserializer.h"
 #include "xMemMgr.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memset(void* dst, int c, size_t n);
 
 enum en_SAVEGAME_MODE
 {
@@ -51,7 +55,7 @@ static inline st_SERIAL_CLIENTINFO* XSER_get_client(unsigned int idtag)
 {
     st_XSERIAL_DATA_PRIV* xsd = &g_xserdata;
     st_SERIAL_CLIENTINFO* clt;
-    signed int idx = XOrdLookup(&xsd->cltlist, (void*)idtag, xSER_ord_test);
+    signed int idx = XOrdLookup(&xsd->cltlist, (void*)(UPtr)idtag, xSER_ord_test);
 
     if (idx < 0)
     {
@@ -443,11 +447,11 @@ static signed int xSER_ord_compare(void* e1, void* e2)
 static signed int xSER_ord_test(void* key, void* elt)
 {
     signed int result;
-    if ((unsigned int)key < *(unsigned int*)elt)
+    if (PTR_TO_U32(key) < *(unsigned int*)elt)
     {
         result = -1;
     }
-    else if ((unsigned int)key > *(unsigned int*)elt)
+    else if (PTR_TO_U32(key) > *(unsigned int*)elt)
     {
         result = 1;
     }

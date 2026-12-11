@@ -1,10 +1,14 @@
+#include "xUPtr.h"
 #include "xString.h"
 #include "xstransvc.h"
 #include "xMath.h"
 #include "rwtypes.h"
 #include "xFont.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memset(void* dst, int c, size_t n);
 
 class RwRaster
 {
@@ -158,13 +162,13 @@ void iFontRestoreRenderState()
         im2d_vert_ct = 0;
     }
 
-    RwRenderStateSet(0xE, (void*)((rsv.Flags >> 4) & 1));
-    RwRenderStateSet(0xA, (void*)rsv.SrcBlend);
-    RwRenderStateSet(0xB, (void*)rsv.DestBlend);
-    RwRenderStateSet(0xC, (void*)((rsv.Flags >> 3) & 1));
+    RwRenderStateSet(0xE, (void*)(UPtr)((rsv.Flags >> 4) & 1));
+    RwRenderStateSet(0xA, (void*)(UPtr)rsv.SrcBlend);
+    RwRenderStateSet(0xB, (void*)(UPtr)rsv.DestBlend);
+    RwRenderStateSet(0xC, (void*)(UPtr)((rsv.Flags >> 3) & 1));
     RwRenderStateSet(0x1, rsv.TextureRaster);
-    RwRenderStateSet(0x7, (void*)rsv.ShadeMode);
-    RwRenderStateSet(0x8, (void*)((rsv.Flags >> 2) & 1));
+    RwRenderStateSet(0x7, (void*)(UPtr)rsv.ShadeMode);
+    RwRenderStateSet(0x8, (void*)(UPtr)((rsv.Flags >> 2) & 1));
 
     im2d_vert = 0;
 }

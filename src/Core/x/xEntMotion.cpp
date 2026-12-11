@@ -7,7 +7,10 @@
 #include "zGlobals.h"
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memcpy(void* dst, const void* src, size_t n);
 double acos(double x);
 }
 

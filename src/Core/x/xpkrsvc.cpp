@@ -1,9 +1,13 @@
+#include "xUPtr.h"
 #include "xordarray.h"
 #include "xMemMgr.h"
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
-char* strncpy(char* dst, const char* src, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memset(void* dst, int c, size_t n);
+char* strncpy(char* dst, const char* src, size_t n);
 void exit(int status);
 
 void fn_800167F0();
@@ -301,7 +305,7 @@ static void* PKR_getmem(signed int amount, signed int isTemp)
         else
         {
             memptr = xMemAlloc(gActiveHeap, amount + 0x3F);
-            memptr = (void*)(((unsigned int)memptr + 0x3F) & ~0x3F);
+            memptr = PTR_ALIGN_UP(void*, memptr, 0x40);
         }
         if (memptr)
         {
@@ -737,7 +741,7 @@ st_PACKER_READ_DATA* PKR_ReadInit(void* userdata, char* pkgfile, unsigned int op
     st_PACKER_READ_DATA* pr = 0;
     signed int uselock = -1;
     char* tocbuf_RAW = (char*)PKR_getmem(0x8080, 1);
-    char* tocbuf_aligned = (char*)(((unsigned int)tocbuf_RAW + 0x3F) & ~0x3F);
+    char* tocbuf_aligned = PTR_ALIGN_UP(char*, tocbuf_RAW, 0x40);
 
     for (signed int i = 0; i < 8; i++)
     {
@@ -1106,7 +1110,7 @@ static char* PKR_RWarenaAlloc(st_PACKER_READ_DATA* pr, signed int size)
     }
     else
     {
-        mem = (char*)(((unsigned int)g_RWarena_resEntry + sizeof(RwResEntry) + 0x3F) & ~0x3F);
+        mem = PTR_ALIGN_UP(char*, (char*)g_RWarena_resEntry + sizeof(RwResEntry), 0x40);
         memset(mem, 0, size);
     }
     return mem;
@@ -1285,7 +1289,7 @@ signed int PKR_LoadLayer(st_PACKER_READ_DATA* pr, en_LAYER_TYPE layer)
 void* PKR_LoadAsset(st_PACKER_READ_DATA* pr, unsigned int aid, char*, void*)
 {
     st_PACKER_ATOC_NODE* assnode = 0;
-    signed int idx = XOrdLookup(&pr->asstoc, (void*)aid, OrdTest_R_AssetID);
+    signed int idx = XOrdLookup(&pr->asstoc, (void*)(UPtr)aid, OrdTest_R_AssetID);
 
     if (!(idx < 0))
     {
@@ -1302,7 +1306,7 @@ void* PKR_LoadAsset(st_PACKER_READ_DATA* pr, unsigned int aid, char*, void*)
 unsigned int PKR_GetAssetSize(st_PACKER_READ_DATA* pr, unsigned int aid)
 {
     st_PACKER_ATOC_NODE* assnode = 0;
-    signed int idx = XOrdLookup(&pr->asstoc, (void*)aid, OrdTest_R_AssetID);
+    signed int idx = XOrdLookup(&pr->asstoc, (void*)(UPtr)aid, OrdTest_R_AssetID);
 
     if (idx > -1)
     {
@@ -1374,7 +1378,7 @@ void* PKR_AssetByType(st_PACKER_READ_DATA* pr, unsigned int type, signed int idx
 signed int PKR_IsAssetReady(st_PACKER_READ_DATA* pr, unsigned int aid)
 {
     signed int ready = 0;
-    signed int idx = XOrdLookup(&pr->asstoc, (void*)aid, OrdTest_R_AssetID);
+    signed int idx = XOrdLookup(&pr->asstoc, (void*)(UPtr)aid, OrdTest_R_AssetID);
 
     if (idx >= 0)
     {
@@ -1399,7 +1403,7 @@ unsigned int PKR_getPackTimestamp(st_PACKER_READ_DATA* pr)
 char* PKR_AssetName(st_PACKER_READ_DATA* pr, unsigned int aid)
 {
     char* name = 0;
-    signed int idx = XOrdLookup(&pr->asstoc, (void*)aid, OrdTest_R_AssetID);
+    signed int idx = XOrdLookup(&pr->asstoc, (void*)(UPtr)aid, OrdTest_R_AssetID);
 
     if (idx >= 0)
     {
@@ -1417,7 +1421,7 @@ signed int PKR_GetAssetInfo(st_PACKER_READ_DATA* pr, unsigned int aid,
                             st_PKR_ASSET_TOCINFO* tocinfo)
 {
     memset(tocinfo, 0, sizeof(st_PKR_ASSET_TOCINFO));
-    signed int idx = XOrdLookup(&pr->asstoc, (void*)aid, OrdTest_R_AssetID);
+    signed int idx = XOrdLookup(&pr->asstoc, (void*)(UPtr)aid, OrdTest_R_AssetID);
     if (idx >= 0)
     {
         st_PACKER_ATOC_NODE* assnode = (st_PACKER_ATOC_NODE*)pr->asstoc.list[idx];
@@ -1462,7 +1466,7 @@ signed int PKR_GetAssetInfoByType(st_PACKER_READ_DATA* pr, unsigned int type, si
 
 signed int PKR_PkgHasAsset(st_PACKER_READ_DATA* pr, unsigned int aid)
 {
-    signed int idx = XOrdLookup(&pr->asstoc, (void*)aid, OrdTest_R_AssetID);
+    signed int idx = XOrdLookup(&pr->asstoc, (void*)(UPtr)aid, OrdTest_R_AssetID);
     if (idx < 0)
     {
         return 0;
@@ -1499,7 +1503,7 @@ signed int PKR_FRIEND_assetIsGameDup(unsigned int aid, const st_PACKER_READ_DATA
             continue;
         }
 
-        signed int idx = XOrdLookup(&g_readdatainst[i].asstoc, (void*)aid, OrdTest_R_AssetID);
+        signed int idx = XOrdLookup(&g_readdatainst[i].asstoc, (void*)(UPtr)aid, OrdTest_R_AssetID);
         if (idx < 0)
         {
             continue;
@@ -1542,11 +1546,11 @@ signed int OrdTest_R_AssetID(void* vkey, void* vitem)
 {
     signed int rc;
 
-    if ((unsigned int)vkey < *(unsigned int*)vitem)
+    if (PTR_TO_U32(vkey) < *(unsigned int*)vitem)
     {
         rc = -1;
     }
-    else if ((unsigned int)vkey > *(unsigned int*)vitem)
+    else if (PTR_TO_U32(vkey) > *(unsigned int*)vitem)
     {
         rc = 1;
     }
@@ -1620,7 +1624,7 @@ signed int LOD_r_LHDR(st_HIPLOADDATA* pkg, st_PACKER_READ_DATA* pr)
     for (i = 0; i < refcnt; i++)
     {
         g_hiprf->readLongs(pkg, &ival, 1);
-        signed int idx = XOrdLookup(&pr->asstoc, (void*)ival, OrdTest_R_AssetID);
+        signed int idx = XOrdLookup(&pr->asstoc, (void*)(UPtr)ival, OrdTest_R_AssetID);
         st_PACKER_ATOC_NODE* assnode = (st_PACKER_ATOC_NODE*)pr->asstoc.list[idx];
         XOrdAppend(&laynode->assref, assnode);
         if (i != refcnt - 1)

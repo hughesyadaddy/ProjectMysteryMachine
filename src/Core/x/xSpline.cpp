@@ -6,8 +6,11 @@
 #endif
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned int n);
-void* malloc(unsigned int size);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* memcpy(void* dst, const void* src, size_t n);
+void* malloc(size_t size);
 void free(void* p);
 double floor(double x);
 double __frsqrte(double x);

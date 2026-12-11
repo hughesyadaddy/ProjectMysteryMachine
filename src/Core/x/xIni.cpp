@@ -2,10 +2,13 @@
 #include "xString.h"
 
 extern "C" {
-void* malloc(unsigned int size);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+void* malloc(size_t size);
 void free(void* ptr);
 unsigned int strlen(const char* s);
-char* strncpy(char* dst, const char* src, unsigned int n);
+char* strncpy(char* dst, const char* src, size_t n);
 char* strstr(const char* s, const char* sub);
 int atoi(const char* s);
 double atof(const char* s);

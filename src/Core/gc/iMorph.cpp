@@ -1,7 +1,11 @@
+#include "xUPtr.h"
 #include "xMemMgr.h"
 #include "rwtypes.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memset(void* dst, int c, size_t n);
 
 class RpMorphTarget
 {
@@ -165,7 +169,7 @@ static void MorphCommon(RpAtomic* model, RwMatrixTag* mat, signed short** v_arra
         dm = (DirtyMorph*)usr->data;
 
         s_vTemp = (float*)((char*)dm + sizeof(DirtyMorph));
-        while ((unsigned int)s_vTemp & 0xF)
+        while ((UPtr)s_vTemp & 0xF)
         {
             s_vTemp++;
         }
@@ -174,7 +178,7 @@ static void MorphCommon(RpAtomic* model, RwMatrixTag* mat, signed short** v_arra
         if (useNormals)
         {
             s_nTemp = s_vTemp + s_numV * 3;
-            while ((unsigned int)s_nTemp & 0xF)
+            while ((UPtr)s_nTemp & 0xF)
             {
                 s_nTemp++;
             }
@@ -234,7 +238,7 @@ static void MorphCommon(RpAtomic* model, RwMatrixTag* mat, signed short** v_arra
         {
             s_vTemp = (float*)xMemPushTemp(s_numV * 3 * sizeof(float) + 16);
             s_alloc = s_vTemp;
-            while ((unsigned int)s_vTemp & 0xF)
+            while ((UPtr)s_vTemp & 0xF)
             {
                 s_vTemp++;
             }
@@ -253,7 +257,7 @@ static void MorphCommon(RpAtomic* model, RwMatrixTag* mat, signed short** v_arra
                 {
                     s_alloc = s_nTemp;
                 }
-                while ((unsigned int)s_nTemp & 0xF)
+                while ((UPtr)s_nTemp & 0xF)
                 {
                     s_nTemp++;
                 }

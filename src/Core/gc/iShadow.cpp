@@ -1,3 +1,4 @@
+#include "xUPtr.h"
 #include "xEnt.h"
 #include "xCollide.h"
 #include "xstransvc.h"
@@ -7,7 +8,10 @@
 #include "zScene.h"
 #include "rwtypes.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memset(void* dst, int c, size_t n);
 
 class RwRaster;
 class _xEnv;
@@ -277,11 +281,11 @@ void iShadowRender()
         RwIm3DTransform(sShadowVert, sShadowVertCount, 0, 0x19);
         RwIm3DRenderPrimitive(3);
         RwIm3DEnd();
-        RwRenderStateSet(10, (void*)rsv.SrcBlend);
-        RwRenderStateSet(11, (void*)rsv.DestBlend);
-        RwRenderStateSet(7, (void*)rsv.ShadeMode);
-        RwRenderStateSet(8, (void*)((rsv.Flags >> 2) & 1));
-        RwRenderStateSet(12, (void*)((rsv.Flags >> 3) & 1));
+        RwRenderStateSet(10, (void*)(UPtr)rsv.SrcBlend);
+        RwRenderStateSet(11, (void*)(UPtr)rsv.DestBlend);
+        RwRenderStateSet(7, (void*)(UPtr)rsv.ShadeMode);
+        RwRenderStateSet(8, (void*)(UPtr)((rsv.Flags >> 2) & 1));
+        RwRenderStateSet(12, (void*)(UPtr)((rsv.Flags >> 3) & 1));
         sShadowVertCount = 0;
     }
 }

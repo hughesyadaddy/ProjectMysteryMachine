@@ -2,7 +2,10 @@
 #include "xMemMgr.h"
 
 extern "C" int sprintf(char* s, const char* format, ...);
-extern "C" void* malloc(unsigned int size);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* malloc(size_t size);
 extern "C" void free(void* ptr);
 
 class tag_xFile;

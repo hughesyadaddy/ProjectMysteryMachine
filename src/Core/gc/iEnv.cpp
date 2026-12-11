@@ -23,11 +23,15 @@ void GXSetAlphaCompare(signed int comp0, unsigned char ref0, signed int op, sign
                        unsigned char ref1);
 }
 
-// The same function is also called with only the mode.
+// The same function is also called with only the mode. On PC both calls use
+// the one declaration (clang, which the Quest build uses, rejects two C
+// declarations with different parameters), passing no state block.
+#ifndef PC_PORT
 namespace rwgcn1
 {
 extern "C" void _rwDlTextureRasterFlush(signed int mode);
 }
+#endif
 
 // TODO: unidentified RenderWare GameCube state block; bytes 0x3C/0x3D are
 // the alpha test settings.
@@ -168,7 +172,11 @@ extern "C" void fn_8000A138()
             RwRenderStateSet(8, (void*)0);
             if (sEnvFXFlags & 2)
             {
+#ifdef PC_PORT
+                _rwDlTextureRasterFlush(4, NULL);
+#else
                 rwgcn1::_rwDlTextureRasterFlush(4);
+#endif
                 GXSetAlphaCompare(6, 0, 0, 3, sEnvFXAlpha);
                 GXSetZCompLoc(0);
             }

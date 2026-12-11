@@ -1,9 +1,13 @@
+#include "xUPtr.h"
 #include "xEnt.h"
 #include "xMemMgr.h"
 #include "zGlobals.h"
 #include "rwtypes.h"
 
-extern "C" void* memcpy(void* dst, const void* src, unsigned int n);
+#ifndef PC_PORT
+typedef unsigned long size_t; // MSL's; on PC it comes from the host headers
+#endif
+extern "C" void* memcpy(void* dst, const void* src, size_t n);
 
 class RwRaster;
 class RpWorld;
@@ -272,7 +276,7 @@ void xModelPoolInit(unsigned int count, unsigned int numMatrices)
         numMatrices = 1;
     }
 
-    buffer = (unsigned char*)(((unsigned int)xMemAlloc(gActiveHeap, count * numMatrices * sizeof(RwMatrixTag) + sizeof(xModelPool) + count * sizeof(xModelInstance) + 15) + 15) & ~15);
+    buffer = PTR_ALIGN_UP(unsigned char*, xMemAlloc(gActiveHeap, count * numMatrices * sizeof(RwMatrixTag) + sizeof(xModelPool) + count * sizeof(xModelInstance) + 15), 16);
     mat = (RwMatrixTag*)buffer;
     buffer += count * numMatrices * sizeof(RwMatrixTag);
     pool = (xModelPool*)buffer;

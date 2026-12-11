@@ -1,3 +1,5 @@
+#include "xUPtr.h"
+
 extern "C" {
 char* strcpy(char* dst, const char* src);
 }
@@ -94,7 +96,7 @@ static void async_cb(long result, DVDFileInfo* fileInfo);
 signed int iFileReadAsync(tag_xFile* file, void* buf, unsigned int aSize,
                           void (*callback)(signed int));
 
-#define OSRoundUp32B(x) (((unsigned int)(x) + 31) & ~31)
+#define OSRoundUp32B(x) (((UPtr)(x) + 31) & ~(UPtr)31)
 
 // Functions are in reverse DOL order (-inline deferred emits last to first).
 
@@ -223,7 +225,7 @@ unsigned int iFileRead(tag_xFile* file, void* buf, unsigned int size)
 // compiler loads 0x8000 first and overwrites it.
 static void async_cb(long result, DVDFileInfo* fileInfo)
 {
-    file_queue_entry* entry = &file_queue[(signed int)fileInfo->cb.userData];
+    file_queue_entry* entry = &file_queue[(signed int)(SPtr)fileInfo->cb.userData];
     signed int r7 = -1;
 
     switch (result)
@@ -245,7 +247,7 @@ static void async_cb(long result, DVDFileInfo* fileInfo)
         entry->stat = 4;
         if (entry->callback)
         {
-            entry->callback((signed int)entry->file);
+            entry->callback((signed int)(SPtr)entry->file); // every callback ignores it
         }
     }
     else if (r7 + entry->offset >= entry->size)
@@ -253,7 +255,7 @@ static void async_cb(long result, DVDFileInfo* fileInfo)
         entry->stat = 3;
         if (entry->callback)
         {
-            entry->callback((signed int)entry->file);
+            entry->callback((signed int)(SPtr)entry->file); // every callback ignores it
         }
     }
     else
@@ -301,7 +303,7 @@ signed int iFileReadAsync(tag_xFile* file, void* buf, unsigned int aSize,
 
             aSize = (aSize < 32) ? (aSize + 3) & ~3 : 32;
 
-            ps->fileInfo.cb.userData = (void*)i;
+            ps->fileInfo.cb.userData = (void*)(SPtr)i;
             DVDReadAsyncPrio(&ps->fileInfo, buf, aSize, ps->offset, async_cb, 2);
             return id + i;
         }
