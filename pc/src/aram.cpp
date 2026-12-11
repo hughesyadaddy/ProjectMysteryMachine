@@ -2,6 +2,7 @@
 // ARAM is a plain buffer; ARAM "addresses" are offsets into it. Transfers are
 // done immediately, and completion callbacks run from a small queue so a
 // callback that posts the next transfer doesn't recurse.
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -9,6 +10,10 @@
 
 extern "C" {
 
+// ARQ words are unsigned long to match the game's ARQRequest and iSnd.cpp (s1).
+// They hold main-RAM pointers: full width on x86 and LP64 (Quest arm64);
+// on LLP64 (Windows x64, compile check only) they truncate until s1 moves the
+// ARQ ABI to UPtr on both sides.
 struct ARQRequest
 {
     ARQRequest* next;
@@ -93,15 +98,15 @@ void ARQPostRequest(ARQRequest* task, unsigned long owner, unsigned long type, u
 
     if (type == 0)
     {
-        memcpy(aram(dest), (void*)source, length);
+        memcpy(aram(dest), (void*)(uintptr_t)source, length);
     }
     else
     {
-        memcpy((void*)dest, aram(source), length);
+        memcpy((void*)(uintptr_t)dest, aram(source), length);
     }
     if (callback)
     {
-        pc_irq_post([task, callback]() { callback((unsigned long)task); });
+        pc_irq_post([task, callback]() { callback((unsigned long)(uintptr_t)task); });
     }
 }
 

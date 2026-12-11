@@ -49,8 +49,10 @@ struct DVDFileInfo
 
 }
 
-static_assert(sizeof(DVDCommandBlock) == 0x30, "DVDCommandBlock layout");
-static_assert(sizeof(DVDFileInfo) == 0x3C, "DVDFileInfo layout");
+// Must match the game's dolphin/dvd.h structs: 0x30/0x3C with 4-byte pointers,
+// 0x48/0x58 with 8-byte pointers (Quest arm64, x64).
+static_assert(sizeof(DVDCommandBlock) == (sizeof(void*) == 8 ? 0x48 : 0x30), "DVDCommandBlock layout");
+static_assert(sizeof(DVDFileInfo) == (sizeof(void*) == 8 ? 0x58 : 0x3C), "DVDFileInfo layout");
 
 struct Entry
 {
