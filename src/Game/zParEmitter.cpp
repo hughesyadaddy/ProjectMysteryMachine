@@ -1,4 +1,5 @@
 #include "zParEmitter.h"
+#include "zPort64.h"
 #include "zGlobals.h"
 #include "zScene.h"
 #include "xParGroup.h"
@@ -8,7 +9,7 @@
 #include "iMath.h"
 #include "rwtypes.h"
 
-extern "C" void* memset(void* dst, int c, unsigned int n);
+extern "C" void* memset(void* dst, int c, __SIZE_TYPE__ n);
 extern "C" double cos(double x);
 extern "C" double sin(double x);
 
@@ -71,23 +72,31 @@ public:
 class _xEntModel
 {
 public:
-    unsigned char pad0[0x10];
+    void* Next;                // 0x0
+    void* Parent;              // 0x4
+    void* Pool;                // 0x8
+    void* Anim;                // 0xC
     RpAtomic* Data;   // 0x10
-    unsigned char pad14[0x20 - 0x14];
+    void* Object;              // 0x14
+    unsigned short Flags;      // 0x18
+    unsigned char BoneCount;   // 0x1A
+    unsigned char BoneIndex;   // 0x1B
+    unsigned char* BoneRemap;  // 0x1C
     RwMatrixTag* Mat; // 0x20
 };
 
 class _xEntAttach : public xBase
 {
 public:
-    unsigned char pad10[0x2C - 0x10];
+    void* asset;                      // 0x10
+    unsigned char pad14[0x2C - 0x14]; // flags..penby, no pointers
     _xEntModel* model; // 0x2C
 };
 
 class _xMovePointAttach : public xBase
 {
 public:
-    unsigned char pad10[0x14 - 0x10];
+    void* asset; // 0x10
     _xVec3* pos; // 0x14
 };
 
@@ -887,4 +896,13 @@ _zParEmitter* zParEmitterFind(char* asset_name)
 {
     unsigned int asset_id = xStrHash(asset_name);
     return zParEmitterFind(asset_id);
+}
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zParEmitter) == 0x50, "_zParEmitter x86 size");
+unsigned int zSceneRuntimeSize_ParticleEmitter()
+{
+    return sizeof(_zParEmitter);
 }

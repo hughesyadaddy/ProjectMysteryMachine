@@ -56,10 +56,11 @@ void zAnimListInit()
         atbls[i] = atbl;
         anused[i] = 0;
 
-        idle_exists = (signed int)xSTFindAsset(zala->ids[0], &size);
+        void* idle_data = xSTFindAsset(zala->ids[0], &size);
+        idle_exists = idle_data != NULL;
         if (idle_exists)
         {
-            afile = xAnimFileNew((void*)idle_exists, "", 0, 0);
+            afile = xAnimFileNew(idle_data, "", 0, 0);
             xAnimTableNewState(atbl, "idle", 0x10, 0, 1.0f, 0, 0, 0.0f, 0);
             xAnimTableAddFile(atbl, afile, "idle");
             anused[i]++;

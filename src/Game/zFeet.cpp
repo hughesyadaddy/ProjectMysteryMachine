@@ -12,11 +12,12 @@
 #include "zSurface.h"
 #include "zParEmitter.h"
 #include "rwtypes.h"
+#include "zPort64.h"
 
 extern "C" {
 char* strcpy(char* dst, const char* src);
 char* strcat(char* dst, const char* src);
-void* memcpy(void* dst, const void* src, unsigned int n);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 }
 
 class xAnimActiveEffect;
@@ -106,11 +107,10 @@ public:
     float v;                  // 0x20
 };
 
-class zFeetNPC
+class zFeetNPC : public zEntVillainHead
 {
 public:
-    unsigned char pad[0x1B4];
-    iModelTag tag[2];
+    iModelTag tag[2]; // 0x1B4 (st_zEntVillain::tag_vert)
 };
 
 class _tagPlayerFX

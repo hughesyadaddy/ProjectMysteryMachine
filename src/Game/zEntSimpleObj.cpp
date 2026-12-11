@@ -167,3 +167,12 @@ signed int zEntSimpleObjEventCB(xBase* from, xBase* to, unsigned int toEvent, fl
     }
     return 1;
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zEntSimpleObj) == 0xF4, "_zEntSimpleObj x86 size");
+unsigned int zSceneRuntimeSize_Simple()
+{
+    return sizeof(_zEntSimpleObj);
+}

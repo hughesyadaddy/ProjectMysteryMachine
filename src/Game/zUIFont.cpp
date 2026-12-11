@@ -376,3 +376,12 @@ void zUIFont_Render(_xEnt* e)
         }
     }
 }
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zUIFont) == 0x100, "_zUIFont x86 size");
+unsigned int zSceneRuntimeSize_UIFont()
+{
+    return sizeof(_zUIFont);
+}

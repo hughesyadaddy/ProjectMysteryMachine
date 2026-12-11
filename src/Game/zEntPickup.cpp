@@ -16,6 +16,8 @@
 #endif
 
 #include "xserializer.h"
+#include "zPort64.h"
+#include "xCollide.h"
 class xPar;
 class xParGroup;
 class RpAtomic;
@@ -98,14 +100,16 @@ public:
 class xParLike
 {
 public:
-    unsigned char pad0[0x10];
+    void* m_next;           // 0x0
+    void* m_prev;           // 0x4
+    float m_lifetime;       // 0x8
+    unsigned char m_c[4];   // 0xC
     _xVec3 pos; // 0x10
 };
 
-class _zUILike
+class _zUILike : public _zEnt
 {
 public:
-    unsigned char pad0[0xEC];
     class _zUIAsset
     {
     public:
@@ -116,17 +120,6 @@ public:
     }* uiasset; // 0xEC
 };
 
-class xParEmitterLike
-{
-public:
-    unsigned char pad0[0x48];
-    class
-    {
-    public:
-        unsigned char pad0[0x20];
-        xParGroup* group; // 0x20
-    }* parSys; // 0x48
-};
 
 class _xEntCollis
 {
@@ -134,8 +127,10 @@ public:
     unsigned char chk;      // 0x0
     unsigned char pen;      // 0x1
     unsigned char pad2[0xA];
-    unsigned int colls0flags; // 0xC
-    unsigned char pad10[0x4FC - 0x10];
+    _xCollis colls[18];             // 0xC
+    void* post;                     // 0x4D4
+    void* depenq;                   // 0x4D8
+    unsigned char trigs[32];        // 0x4DC
 };
 
 void zEntPlayer_Notify(signed int situation);
@@ -1123,7 +1118,7 @@ void zEntPickup_Update(_zEntPickup* ent, _xScene* sc, float dt)
         }
         gPickupFrame.mat.pos.y += 0.8f;
         *(_xMat4x3*)ent->model->Mat = gPickupFrame.mat;
-        if ((gPickupCollis.colls0flags & 1) && ent->vel.y < 0.0f)
+        if ((gPickupCollis.colls[0].flags & 1) && ent->vel.y < 0.0f)
         {
             ent->vel.x = 0.0f;
             ent->vel.y = 0.0f;
@@ -1293,7 +1288,7 @@ void zEntPickup_Load(_zEntPickup* ent, xSerial* s)
     {
         _zEntPickup* parent = (_zEntPickup*)ent->dropParent;
         if (parent != NULL && parent->baseType == 0xB && !(parent->baseFlags & 2) &&
-            (*(unsigned int*)((unsigned char*)parent + 0xF0) & 1))
+            ((UPtr)parent->p & 1))
         {
             _xVec3* pos = (_xVec3*)&ent->model->Mat->pos;
             fn_80015EAC("Put back  %f %f %f    %f %f %f\n", pos->x, pos->y, pos->z, ent->droppos.x,
@@ -1562,7 +1557,7 @@ void zEntPickup_RenderList(_zEntPickup* plist, unsigned int pcount)
                 RwMatrixScale(&frame->ltm, &scale, 1);
             }
             RwMatrixUpdate(&frame->ltm);
-            (*(void (**)(RpAtomic*))((unsigned char*)model + 0x48))(model);
+            ((zRpAtomicView*)model)->renderCallBack(model);
         }
 
         if (plist->state & 0x23)
@@ -1731,7 +1726,7 @@ void zEntPickup_GiveFX(_zEntPickup* ent)
 
     if (ent->fx_par != NULL && killPar)
     {
-        xParGroupKillPar(((xParEmitterLike*)ent->fx_emit)->parSys->group, ent->fx_par);
+        xParGroupKillPar((xParGroup*)((zParSysView*)ent->fx_emit->parSys)->group, ent->fx_par);
     }
 }
 
@@ -1918,3 +1913,12 @@ static void zEntPickup_ShowKeyCnt(unsigned int collected, unsigned int total)
     }
 }
 #pragma auto_inline reset
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zEntPickup) == 0x168, "_zEntPickup x86 size");
+unsigned int zSceneRuntimeSize_Pickup()
+{
+    return sizeof(_zEntPickup);
+}

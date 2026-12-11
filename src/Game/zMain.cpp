@@ -12,11 +12,11 @@
 class RwCamera;
 
 extern "C" {
-void* memset(void* dst, int c, unsigned int n);
-void* memcpy(void* dst, const void* src, unsigned int n);
+void* memset(void* dst, int c, __SIZE_TYPE__ n);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
 char* strcpy(char* dst, const char* src);
-char* strncpy(char* dst, const char* src, unsigned int n);
-unsigned int strlen(const char* s);
+char* strncpy(char* dst, const char* src, __SIZE_TYPE__ n);
+__SIZE_TYPE__ strlen(const char* s);
 
 RwCamera* RwCameraClear(RwCamera* camera, RwRGBA* colour, signed int clearMode);
 RwCamera* RwCameraBeginUpdate(RwCamera* camera);

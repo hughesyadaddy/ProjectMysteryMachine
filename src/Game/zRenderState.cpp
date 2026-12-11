@@ -1,4 +1,5 @@
 #include "xstransvc.h"
+#include "zPortTypes.h"
 
 enum _SDRenderState
 {
@@ -218,10 +219,10 @@ void zRenderStateSetTexture(unsigned int assetID)
 
 void zRenderStateSetSrcBlendMode(signed int xmode)
 {
-    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)sBlendTable[xmode]);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)(SPtr)sBlendTable[xmode]);
 }
 
 void zRenderStateSetDstBlendMode(signed int xmode)
 {
-    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)sBlendTable[xmode]);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)(SPtr)sBlendTable[xmode]);
 }

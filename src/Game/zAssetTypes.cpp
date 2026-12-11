@@ -1,4 +1,5 @@
 #include "iSnd.h"
+#include "zPortTypes.h"
 #include "zGlobals.h"
 #include "zScene.h"
 #include "xAnim.h"
@@ -6,8 +7,8 @@
 
 extern "C" {
 int sprintf(char* s, const char* format, ...);
-void* memcpy(void* dst, const void* src, unsigned int n);
-void* malloc(unsigned int size);
+void* memcpy(void* dst, const void* src, __SIZE_TYPE__ n);
+void* malloc(__SIZE_TYPE__ size);
 // TODO: unidentified iSystem debug print (a stub that returns 0)
 int fn_80015EAC(const char* format, ...);
 // TODO: unidentified iSystem flag set while the H003 world streams in
@@ -25,7 +26,10 @@ class RwTexture
 {
 public:
     RwRaster* raster;                    // 0x0
-    unsigned char pad4[0x50 - 0x4];
+    void* dict;                          // 0x4
+    void* lInDictionary[2];              // 0x8
+    char name[32];                       // 0x10
+    char mask[32];                       // 0x30
     unsigned int filterAddressing;       // 0x50
     signed int refCount;                 // 0x54
 };
@@ -577,10 +581,10 @@ static void* ATBL_Read(void*, unsigned int assetid, void* indata, unsigned int i
 
     for (i = 0; i < zaTbl->NumFiles; i++)
     {
-        zaFile[i].RawData = (void**)((unsigned int)zaFile[i].RawData + (unsigned int)zaTbl);
+        zaFile[i].RawData = (void**)((UPtr)zaFile[i].RawData + (UPtr)zaTbl);
         for (j = 0; j < (unsigned int)(zaFile[i].NumAnims[0] * zaFile[i].NumAnims[1]); j++)
         {
-            zaFile[i].RawData[j] = zaRaw[(unsigned int)zaFile[i].RawData[j]];
+            zaFile[i].RawData[j] = zaRaw[(UPtr)zaFile[i].RawData[j]];
         }
     }
 
@@ -651,7 +655,7 @@ static void* ATBL_Read(void*, unsigned int assetid, void* indata, unsigned int i
         {
             xAnimState* state = xAnimTableGetStateID(table, zaState[i].StateID);
             xAnimAssetEffect* zaEffect =
-                (xAnimAssetEffect*)((unsigned int)zaTbl + zaState[i].EffectOffset);
+                (xAnimAssetEffect*)((UPtr)zaTbl + zaState[i].EffectOffset);
             if (state)
             {
                 for (j = 0; j < zaState[i].EffectCount; j++)
@@ -660,7 +664,7 @@ static void* ATBL_Read(void*, unsigned int assetid, void* indata, unsigned int i
                         state, zaEffect->Flags, zaEffect->StartTime, zaEffect->EndTime,
                         effectFuncList[zaEffect->EffectType], zaEffect->UserDataSize);
                     memcpy(effect + 1, zaEffect + 1, zaEffect->UserDataSize);
-                    zaEffect = (xAnimAssetEffect*)((unsigned int)zaEffect + zaEffect->UserDataSize) + 1;
+                    zaEffect = (xAnimAssetEffect*)((UPtr)zaEffect + zaEffect->UserDataSize) + 1;
                 }
             }
         }

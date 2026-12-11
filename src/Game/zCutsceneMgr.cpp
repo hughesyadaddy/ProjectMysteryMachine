@@ -238,3 +238,12 @@ extern "C" int pc_dbg_unlock_cutscenes(unsigned int count)
     return 1;
 }
 #endif
+
+// 64-bit port: zScene allocates these objects and strides through them by
+// sizeRuntime. sInitTable keeps the x86 size; 64-bit hosts use this instead.
+#include "zPortTypes.h"
+PC_STATIC_ASSERT(PC_PTR64 || sizeof(_zCutsceneMgr) == 0x24, "_zCutsceneMgr x86 size");
+unsigned int zSceneRuntimeSize_CutSceneMgr()
+{
+    return sizeof(_zCutsceneMgr);
+}
