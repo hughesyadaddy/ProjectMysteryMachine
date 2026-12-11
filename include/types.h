@@ -59,7 +59,9 @@ typedef unsigned int u32;
 #else
 typedef unsigned long u32;
 #endif
-#if defined(PC_PORT) && defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8 && defined(__SIZE_TYPE__)
+#if defined(PC_PORT) && defined(__SIZE_TYPE__)
+// The host CRT's own size_t (unsigned int on mingw32, unsigned long long on
+// Win64, unsigned long on LP64), so <stddef.h>/<stdio.h> never conflict.
 typedef __SIZE_TYPE__ size_t;
 #else
 typedef unsigned long size_t;
@@ -88,8 +90,14 @@ typedef int BOOL;
 typedef int unknown;
 
 #ifndef __cplusplus
+#if defined(PC_PORT) && defined(__WCHAR_TYPE__) && defined(__WINT_TYPE__)
+// The host's types (same as below on mingw; 4 bytes on Android).
+typedef __WCHAR_TYPE__ wchar_t;
+typedef __WINT_TYPE__ wint_t;
+#else
 typedef unsigned short wchar_t;
 typedef wchar_t wint_t;
+#endif
 #endif
 
 // Basic defines to allow newer-like C++ code to be written
@@ -109,10 +117,12 @@ typedef wchar_t wint_t;
 // only through the orchestrator. Everything here is a no-op on the shipping
 // 32-bit x86 build.
 // ---------------------------------------------------------------------------
+#ifndef PC_PTR64
 #if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
 #define PC_PTR64 1
 #else
 #define PC_PTR64 0
+#endif
 #endif
 #if defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
 #define PC_LONG64 1 // LP64 (Android/Linux arm64): long is 8 bytes
@@ -135,10 +145,18 @@ typedef signed long SPtr;
 // widening layer (pc/include/iAssetWiden.h, shard s3) resolves it.
 typedef unsigned int iPtr32;
 
-#ifdef __cplusplus
+#ifndef PC_STATIC_ASSERT
+#if defined(__cplusplus) && __cplusplus >= 201103L
 #define PC_STATIC_ASSERT(c, m) static_assert(c, m)
+#elif defined(__cplusplus)
+// C++98 (the game TUs build with -std=gnu++98): negative-size array trick.
+#define PC_SA_CAT2(a, b) a##b
+#define PC_SA_CAT(a, b) PC_SA_CAT2(a, b)
+#define PC_STATIC_ASSERT(c, m) \
+    typedef char PC_SA_CAT(pc_static_assert_, __COUNTER__)[(c) ? 1 : -1] __attribute__((unused))
 #else
 #define PC_STATIC_ASSERT(c, m) _Static_assert(c, m)
+#endif
 #endif
 #define PC_IF_PTR64(a, b) PC_IF_PTR64_I(PC_PTR64, a, b)
 #define PC_IF_PTR64_I(p, a, b) PC_IF_PTR64_J(p, a, b)
