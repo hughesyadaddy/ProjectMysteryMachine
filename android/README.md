@@ -28,11 +28,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_ffmpeg.ps1 `
     -Prefix N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch/ffmpeg-android `
     -Work   N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch/ffmpeg-work
 # 2. The APK (SDL2 2.32.10 is downloaded into android/build-deps on first run).
+# PowerShell splits unquoted -Pa.b=c at the dot: quote every -P argument.
 .\gradlew.bat assembleDebug `
-    -Pscooby.ffmpeg=N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch/ffmpeg-android `
-    -Pscooby.qvrAndroid=H:/questvr-work/android
+    "-Pscooby.ffmpeg=N:/Games/Scooby_Doo_Night_of_100_Frights/Quest_Scratch/ffmpeg-android" `
+    "-Pscooby.qvrAndroid=H:/questvr-work/android"
 # Shell-only check (shard s6 files only; works before S1-S5 land):
-.\gradlew.bat assembleDebug -Pscooby.target=shell
+.\gradlew.bat assembleDebug "-Pscooby.target=shell"
 ```
 
 Gradle properties (`app/build.gradle` documents each): `scooby.sdl`,
