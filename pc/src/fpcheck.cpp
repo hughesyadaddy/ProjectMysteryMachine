@@ -6,6 +6,8 @@
 // f1, on x86 it stays on the FPU stack, and after eight of them every load
 // produces NaN. Each offending call site is reported once and the stack is
 // emptied so later sites are found too.
+// x87 only: on other targets (Android arm64) the file is empty.
+#if defined(_WIN32) && (defined(__i386__) || defined(__x86_64__))
 #include <stdio.h>
 #include <windows.h>
 
@@ -51,3 +53,4 @@ __attribute__((no_instrument_function)) void __cyg_profile_func_enter(void* fn, 
 __attribute__((no_instrument_function)) void __cyg_profile_func_exit(void* fn, void* site) {}
 
 }
+#endif // _WIN32 && x86

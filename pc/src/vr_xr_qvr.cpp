@@ -9,7 +9,9 @@
 #include "pc_platform.h"
 
 #include <questvr/questvr.h>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,6 +47,7 @@ void to_pose(const qvr_pose& a, VrxPose& b)
 
 int q_init(const VrxInitInfo* info)
 {
+#ifdef _WIN32
     HDC dc = wglGetCurrentDC();
     HGLRC rc = wglGetCurrentContext();
     if (!dc || !rc)
@@ -52,13 +55,16 @@ int q_init(const VrxInitInfo* info)
         pc_log("[vrx] questvr: no current GL context");
         return 0;
     }
+#endif
     qvr_create_info ci;
     qvr_create_info_init(&ci);
     ci.app_name = "scooby-no100f";
     ci.app_version = 1;
+#ifdef _WIN32
     ci.graphics = QVR_GFX_OPENGL;
     ci.gl_hdc = dc;
     ci.gl_hglrc = rc;
+#endif
     ci.resolution_scale = info && info->eyeScale > 0 ? info->eyeScale : 1.0f;
     ci.telemetry_csv_path = info ? info->csvPath : NULL;
     qvr_config_init(&s_cfg);
@@ -113,7 +119,9 @@ void q_shutdown(void)
         while (qvr_poll_event(s_ctx, &ev))
         {
         }
+#ifdef _WIN32
         Sleep(1);
+#endif
     }
     qvr_flush_telemetry(s_ctx);
     qvr_destroy(s_ctx);

@@ -13,6 +13,16 @@
 #include <string>
 #include <vector>
 
+// PC_NO_FFMPEG (Android build without android/tools/build_ffmpeg.sh's
+// libraries, or any toolchain without FFmpeg headers, e.g. the x64 compile
+// check before build/ffmpeg-x64 exists): movies are skipped, the game carries
+// on as with PC_NOFMV=1.
+#if !defined(PC_NO_FFMPEG) && defined(__has_include)
+#if !__has_include(<libavcodec/avcodec.h>)
+#define PC_NO_FFMPEG 1
+#endif
+#endif
+#ifndef PC_NO_FFMPEG
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -21,17 +31,19 @@ extern "C" {
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
+#endif
 
 void pc_events_pump();
 
 // Game side: pad polling as done by the original player.
 signed int xPadUpdate(signed int idx, float time_passed);
 extern unsigned char mPad[];
-static unsigned int pad_pressed() { return *(unsigned int*)(mPad + 0x30); }
+static inline unsigned int pad_pressed() { return *(unsigned int*)(mPad + 0x30); }
 
 extern "C" unsigned char* sFMVWorkArea;
 unsigned char* sFMVWorkArea;
 
+#ifndef PC_NO_FFMPEG
 namespace {
 
 struct Decoder
@@ -232,6 +244,7 @@ private:
 };
 
 } // namespace
+#endif // !PC_NO_FFMPEG
 
 // filename is the disc path, e.g. "FMV/Intro.bik".
 signed int iFMVPlay(char* filename, unsigned int buttons, float time)
@@ -244,8 +257,17 @@ signed int iFMVPlay(char* filename, unsigned int buttons, float time)
     {
         return 0;
     }
+#ifdef PC_NO_FFMPEG
+    static int told;
+    if (!told++)
+    {
+        pc_log("[fmv] built without FFmpeg: skipping movies (%s)", filename);
+    }
+    return 0;
+#else
     std::string path = std::string(pc_data_dir()) + "/" + filename;
     Player player(path.c_str(), buttons, time, strncmp(filename, "FMV/cin", 7) == 0);
     player.run();
     return 0;
+#endif
 }

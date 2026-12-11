@@ -1,0 +1,10 @@
+// Versions are pinned. The Android Gradle plugin's version decides which
+// Gradle it needs (8.7.3 -> Gradle 8.9+, the wrapper pins 8.11.1), which
+// decides the JDK (17 or newer; 21 works).
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}
