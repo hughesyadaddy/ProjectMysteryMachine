@@ -135,6 +135,15 @@ endif()
 # game plays flat.
 set(PC_QUESTVR_DIR "" CACHE PATH "questvr install prefix (empty: no questvr backend)")
 set(PC_QUESTVR_LIBS "")
+# questvr-config.cmake caches the libraries it finds (_QVR_LIB, _QVR_XR): a
+# build dir reconfigured with another questvr dist must look them up again,
+# or it keeps linking the old version.
+if(NOT "${PC_QUESTVR_DIR}" STREQUAL "${PC_QUESTVR_DIR_SEEN}")
+    unset(_QVR_LIB CACHE)
+    unset(_QVR_XR CACHE)
+    unset(questvr_DIR CACHE)
+    set(PC_QUESTVR_DIR_SEEN "${PC_QUESTVR_DIR}" CACHE INTERNAL "questvr dist the cached libraries came from")
+endif()
 if(PC_QUESTVR_DIR)
     find_package(questvr REQUIRED PATHS ${PC_QUESTVR_DIR} NO_DEFAULT_PATH)
     message(STATUS "questvr: ${PC_QUESTVR_DIR}")

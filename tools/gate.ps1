@@ -16,7 +16,7 @@ param(
     [switch]$AllowDirty,
     [string]$BuildRoot = "",
     [string]$Msys = "C:\msys64",
-    [string]$QuestVrDir = "H:/questvr-work/dist/questvr-0.2.9",
+    [string]$QuestVrDir = "H:/questvr-work/dist/questvr-0.2.11",
     [string]$FfmpegX86 = "H:/vr-builds/no100f/src/build/ffmpeg/install"
 )
 $ErrorActionPreference = "Stop"
@@ -125,7 +125,10 @@ if (-not $SkipBuild) {
     $r86 = Build "x86" "$Msys\mingw32\bin" $x86extra
     Write-Host "  x86 build: $r86"
     if ($r86 -notmatch '^ok') { $fail += "x86 build: $r86" }
-    $r64 = Build "x64" "$Msys\mingw64\bin" @("-DPC_EXPERIMENTAL_64BIT=ON")
+    # x64 links questvr too (scooby_vr.exe) when the dist has mingw64 libraries (0.2.11+).
+    $x64extra = @("-DPC_EXPERIMENTAL_64BIT=ON")
+    if (Test-Path (Join-Path $QuestVrDir "lib/x64-mingw/libquestvr.a")) { $x64extra += @("-DPC_EXE_NAME=scooby_vr", "-DPC_QUESTVR_DIR=$QuestVrDir") }
+    $r64 = Build "x64" "$Msys\mingw64\bin" $x64extra
     Write-Host "  x64 build: $r64"
     if ($X64Strict -and $r64 -notmatch '^ok') { $fail += "x64 build: $r64" }
 }
