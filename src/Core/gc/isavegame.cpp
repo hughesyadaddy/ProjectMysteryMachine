@@ -1634,6 +1634,29 @@ static void PCSwapTPL(void* data)
 #define PC_SWAP_TPL(p)
 #endif
 
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+#define ISG_TPL_WIDE 1
+// 64-bit hosts: the TPL file stores 32-bit offsets where st_ISG_TPL_TEX and
+// friends hold pointers, so the in-place relocation iSG_tpl_unpack does on a
+// 32-bit host would overwrite file fields with pointers twice their size. The
+// file is left as loaded and read through its raw 32-bit fields instead.
+static unsigned int iSG_tpl_u32(const void* tpl, unsigned int off)
+{
+    unsigned int v;
+    memcpy(&v, (const unsigned char*)tpl + off, 4);
+    return v;
+}
+
+// Image data of image i: image header at table[i].image, data offset at +8.
+static const void* iSG_tpl_pixels(const void* tpl, unsigned int i)
+{
+    unsigned int table = iSG_tpl_u32(tpl, 8);
+    unsigned int img = iSG_tpl_u32(tpl, table + i * 8);
+    return (const unsigned char*)tpl + iSG_tpl_u32(tpl, img + 8);
+}
+#else
+#define ISG_TPL_WIDE 0
+#endif
 static signed int iSG_load_icondata()
 {
     g_rawicon = (st_ISG_TPL_TEXPALETTE*)iFileLoad("/SD2GCIcon.tpl", NULL, &g_iconsize);
@@ -1664,7 +1687,15 @@ static char* iSG_bfr_icondata(char* buf, CARDStat* stat, char* label, signed int
     }
     data.buf0[0x1F] = '\0';
 
-    ico_pal = g_rawbanr;
+#if ISG_TPL_WIDE
+    (void)ico_pal;
+    (void)ico_desc;
+    memcpy(data.buf1, iSG_tpl_pixels(g_rawbanr, 0), sizeof(data.buf1));
+    for (i = 0; i < 4; i++)
+    {
+        memcpy(data.buf2[i], iSG_tpl_pixels(g_rawicon, i), sizeof(data.buf2[i]));
+    }
+#else    ico_pal = g_rawbanr;
     ico_desc = &ico_pal->unk_8[0];
     memcpy(data.buf1, ico_desc->unk_0->unk_8, sizeof(data.buf1));
 
@@ -1674,6 +1705,8 @@ static char* iSG_bfr_icondata(char* buf, CARDStat* stat, char* label, signed int
         ico_desc = &ico_pal->unk_8[i];
         memcpy(data.buf2[i], ico_desc->unk_0->unk_8, sizeof(data.buf2[i]));
     }
+#endif
+
 
     memcpy(buf, &data, sizeof(data));
 
@@ -1687,6 +1720,9 @@ static signed int iSG_tpl_unpack(st_ISG_TPL_TEXPALETTE* tpl)
     {
         return 0;
     }
+#if ISG_TPL_WIDE
+    return 1; // read in place through iSG_tpl_pixels
+#else
 
     tpl->unk_8 = (st_ISG_TPL_TEX*)((UPtr)tpl + (UPtr)tpl->unk_8);
     for (unsigned int i = 0; i < tpl->count; i++)
@@ -1712,6 +1748,7 @@ static signed int iSG_tpl_unpack(st_ISG_TPL_TEXPALETTE* tpl)
         }
     }
     return 1;
+#endif
 }
 
 static void iSG_cb_unmount(signed long chan, signed long result)
