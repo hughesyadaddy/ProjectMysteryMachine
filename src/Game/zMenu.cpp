@@ -169,6 +169,17 @@ void zMenuFMVPlay(char* filename, unsigned int buttons, float time);
 #ifdef PC_PORT
 extern "C" int pc_setting_int(const char* key, int def);
 
+// The player's game.skip_logos: off by default on PC, on by default on Android
+// (Quest), where the headset should open on "Press Start" within seconds.
+static int pc_skip_logos()
+{
+#ifdef __ANDROID__
+    return pc_setting_int("game.skip_logos", 1);
+#else
+    return pc_setting_int("game.skip_logos", 0);
+#endif
+}
+
 // "Press Start" on the title screen (its manager enabled, as the attract timer
 // checks): the backdrop is 4:3 geometry, so a platform without a full-screen
 // picture for it keeps that screen 4:3. The main menu after it may be wide.
@@ -221,8 +232,9 @@ unsigned int zMenuLoop()
             case 3:
 #ifdef PC_PORT
                 // The player's game.skip_logos: straight to the title (the WB,
-                // THQ, Heavy Iron and RenderWare logos; the story intro still plays).
-                if (!pc_setting_int("game.skip_logos", 0))
+                // THQ, Heavy Iron and RenderWare logos; on PC the story intro still plays,
+                // on Android it is skipped too). Default on for Android, off on PC.
+                if (!pc_skip_logos())
 #endif
                 {
                 zFMVPlay(zFMVFileGetName((eFMVFile)0x12), 0, 0.0f);
@@ -273,7 +285,15 @@ unsigned int zMenuLoop()
             {
                 if (sFirstBoot)
                 {
+#if defined(PC_PORT) && defined(__ANDROID__)
+                    // Quest: game.skip_logos (on by default) also skips the story
+                    // intro (Intro.bik) on the first boot, straight to "Press Start";
+                    // when it plays, Start (xPad 0x1) skips it as well as A (0x10000).
+                    if (!pc_skip_logos())
+                        zMenuFMVPlay(zFMVFileGetName((eFMVFile)1), 0x10001, 0.1f);
+#else
                     zMenuFMVPlay(zFMVFileGetName((eFMVFile)1), 0x10000, 0.1f);
+#endif
                     sFirstBoot = 0;
                 }
                 else

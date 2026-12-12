@@ -52,6 +52,7 @@
 
 extern "C" unsigned long long pc_vi_wait_ticks(void);
 extern "C" int pc_debug_menu_active();
+extern "C" int pc_game_title_screen(void);
 extern "C" void pc_debug_menu_toggle();
 extern "C" int pc_debug_menu_key(int key);
 extern "C" unsigned int pc_debug_scene_id();
@@ -1406,6 +1407,16 @@ void pc_vr_pad(unsigned short* buttons, int* sx, int* sy, int* cx, int* cy)
     {
         *buttons |= 0x1000; // Start: headset off pauses, on resumes
         s_injectStart--;
+    }
+    // "Press Start" on the title screen listens for Start only: in VR, Touch A (or a pad's A) counts as Start
+    // there too, so the title never waits on the one button the player did not guess.
+    if (((s_in.buttons | padIn) & 0x0100) && pc_game_title_screen())
+    {
+        static bool titleALogged;
+        if (!titleALogged)
+            pc_log("[vr] title screen: A pressed, sent as Start");
+        titleALogged = true;
+        *buttons |= 0x1000;
     }
     {
         // M10: every Start the game is given, with its source (the log is how the tests see Start).
